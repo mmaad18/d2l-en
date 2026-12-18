@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow'])
-```
-
 # Model Selection
 :label:`sec_model_selection`
 
@@ -428,14 +423,5 @@ A few rules of thumb: 1) A validation set can be used for model selection, provi
 1. The VC dimension is defined as the maximum number of points that can be classified with arbitrary labels $\{\pm 1\}$ by a function of a class of functions. Why might this not be a good idea to measure how complex the class of functions is? Hint: what about the magnitude of the functions?
 1. Your manager gives you a difficult dataset on which your current algorithm doesn't perform so well. How would you justify to him that you need more data? Hint: you cannot increase the data but you can decrease it.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/96)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/97)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/234)
-:end_tab:

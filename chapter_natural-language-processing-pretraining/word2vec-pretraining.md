@@ -14,21 +14,8 @@ and the vocabulary for this dataset
 by calling the `d2l.load_data_ptb`
 function, which was described in :numref:`sec_word2vec_data`
 
-```{.python .input}
-#@tab mxnet
-from d2l import mxnet as d2l
-import math
-from mxnet import autograd, gluon, np, npx
-from mxnet.gluon import nn
-npx.set_np()
-
-batch_size, max_window_size, num_noise_words = 512, 5, 5
-data_iter, vocab = d2l.load_data_ptb(batch_size, max_window_size,
-                                     num_noise_words)
-```
 
 ```{.python .input}
-#@tab pytorch
 from d2l import torch as d2l
 import math
 import torch
@@ -60,15 +47,8 @@ the vector dimension for each token (`output_dim`).
 After a word embedding model is trained,
 this weight is what we need.
 
-```{.python .input}
-#@tab mxnet
-embed = nn.Embedding(input_dim=20, output_dim=4)
-embed.initialize()
-embed.weight
-```
 
 ```{.python .input}
-#@tab pytorch
 embed = nn.Embedding(num_embeddings=20, embedding_dim=4)
 print(f'Parameter embedding_weight ({embed.weight.shape}, '
       f'dtype={embed.weight.dtype})')
@@ -89,7 +69,6 @@ for a minibatch of token indices with shape
 (2, 3).
 
 ```{.python .input}
-#@tab all
 x = d2l.tensor([[1, 2, 3], [4, 5, 6]])
 embed(x)
 ```
@@ -116,17 +95,8 @@ an output of shape (batch size, 1, `max_len`).
 Each element in the output is the dot product of
 a center word vector and a context or noise word vector.
 
-```{.python .input}
-#@tab mxnet
-def skip_gram(center, contexts_and_negatives, embed_v, embed_u):
-    v = embed_v(center)
-    u = embed_u(contexts_and_negatives)
-    pred = npx.batch_dot(v, u.swapaxes(1, 2))
-    return pred
-```
 
 ```{.python .input}
-#@tab pytorch
 def skip_gram(center, contexts_and_negatives, embed_v, embed_u):
     v = embed_v(center)
     u = embed_u(contexts_and_negatives)
@@ -136,13 +106,8 @@ def skip_gram(center, contexts_and_negatives, embed_v, embed_u):
 
 Let's print the output shape of this `skip_gram` function for some example inputs.
 
-```{.python .input}
-#@tab mxnet
-skip_gram(np.ones((2, 1)), np.ones((2, 4)), embed, embed).shape
-```
 
 ```{.python .input}
-#@tab pytorch
 skip_gram(torch.ones((2, 1), dtype=torch.long),
           torch.ones((2, 4), dtype=torch.long), embed, embed).shape
 ```
@@ -160,13 +125,8 @@ for negative sampling in :numref:`subsec_negative-sampling`,
 we will use 
 the binary cross-entropy loss.
 
-```{.python .input}
-#@tab mxnet
-loss = gluon.loss.SigmoidBCELoss()
-```
 
 ```{.python .input}
-#@tab pytorch
 class SigmoidBCELoss(nn.Module):
     # Binary cross-entropy loss with masking
     def __init__(self):
@@ -190,7 +150,6 @@ binary cross-entropy loss
 for the given variables.
 
 ```{.python .input}
-#@tab all
 pred = d2l.tensor([[1.1, -2.2, 3.3, -4.4]] * 2)
 label = d2l.tensor([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]])
 mask = d2l.tensor([[1, 1, 1, 1], [1, 1, 0, 0]])
@@ -209,7 +168,6 @@ two normalized losses
 that are averaged over non-masked predictions.
 
 ```{.python .input}
-#@tab all
 def sigmd(x):
     return -math.log(1 / (1 + math.exp(-x)))
 
@@ -226,16 +184,8 @@ and context words, respectively.
 The word vector dimension
 `embed_size` is set to 100.
 
-```{.python .input}
-#@tab mxnet
-embed_size = 100
-net = nn.Sequential()
-net.add(nn.Embedding(input_dim=len(vocab), output_dim=embed_size),
-        nn.Embedding(input_dim=len(vocab), output_dim=embed_size))
-```
 
 ```{.python .input}
-#@tab pytorch
 embed_size = 100
 net = nn.Sequential(nn.Embedding(num_embeddings=len(vocab),
                                  embedding_dim=embed_size),
@@ -247,37 +197,8 @@ net = nn.Sequential(nn.Embedding(num_embeddings=len(vocab),
 
 The training loop is defined below. Because of the existence of padding, the calculation of the loss function is slightly different compared to the previous training functions.
 
-```{.python .input}
-#@tab mxnet
-def train(net, data_iter, lr, num_epochs, device=d2l.try_gpu()):
-    net.initialize(ctx=device, force_reinit=True)
-    trainer = gluon.Trainer(net.collect_params(), 'adam',
-                            {'learning_rate': lr})
-    animator = d2l.Animator(xlabel='epoch', ylabel='loss',
-                            xlim=[1, num_epochs])
-    # Sum of normalized losses, no. of normalized losses
-    metric = d2l.Accumulator(2)
-    for epoch in range(num_epochs):
-        timer, num_batches = d2l.Timer(), len(data_iter)
-        for i, batch in enumerate(data_iter):
-            center, context_negative, mask, label = [
-                data.as_in_ctx(device) for data in batch]
-            with autograd.record():
-                pred = skip_gram(center, context_negative, net[0], net[1])
-                l = (loss(pred.reshape(label.shape), label, mask) *
-                     mask.shape[1] / mask.sum(axis=1))
-            l.backward()
-            trainer.step(batch_size)
-            metric.add(l.sum(), l.size)
-            if (i + 1) % (num_batches // 5) == 0 or i == num_batches - 1:
-                animator.add(epoch + (i + 1) / num_batches,
-                             (metric[0] / metric[1],))
-    print(f'loss {metric[0] / metric[1]:.3f}, '
-          f'{metric[1] / timer.stop():.1f} tokens/sec on {str(device)}')
-```
 
 ```{.python .input}
-#@tab pytorch
 def train(net, data_iter, lr, num_epochs, device=d2l.try_gpu()):
     def init_weights(module):
         if type(module) == nn.Embedding:
@@ -312,7 +233,6 @@ def train(net, data_iter, lr, num_epochs, device=d2l.try_gpu()):
 Now we can train a skip-gram model using negative sampling.
 
 ```{.python .input}
-#@tab all
 lr, num_epochs = 0.002, 5
 train(net, data_iter, lr, num_epochs)
 ```
@@ -329,22 +249,8 @@ find words from the dictionary
 that are most semantically similar
 to an input word.
 
-```{.python .input}
-#@tab mxnet
-def get_similar_tokens(query_token, k, embed):
-    W = embed.weight.data()
-    x = W[vocab[query_token]]
-    # Compute the cosine similarity. Add 1e-9 for numerical stability
-    cos = np.dot(W, x) / np.sqrt(np.sum(W * W, axis=1) * np.sum(x * x) + 1e-9)
-    topk = npx.topk(cos, k=k+1, ret_typ='indices').asnumpy().astype('int32')
-    for i in topk[1:]:  # Remove the input words
-        print(f'cosine sim={float(cos[i]):.3f}: {vocab.to_tokens(i)}')
-
-get_similar_tokens('chip', 3, net[0])
-```
 
 ```{.python .input}
-#@tab pytorch
 def get_similar_tokens(query_token, k, embed):
     W = embed.weight.data
     x = W[vocab[query_token]]
@@ -369,10 +275,5 @@ get_similar_tokens('chip', 3, net[0])
 1. Using the trained model, find semantically similar words for other input words. Can you improve the results by tuning hyperparameters?
 1. When a training corpus is huge, we often sample context words and noise words for the center words in the current minibatch *when updating model parameters*. In other words, the same center word may have different context words or noise words in different training epochs. What are the benefits of this method? Try to implement this training method.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/384)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1335)
-:end_tab:

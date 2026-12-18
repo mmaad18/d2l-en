@@ -1,41 +1,14 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Implementation of Multilayer Perceptrons
 :label:`sec_mlp-implementation`
 
 Multilayer perceptrons (MLPs) are not much more complex to implement than simple linear models. The key conceptual
 difference is that we now concatenate multiple layers.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
 ```
 
 ## Implementation from Scratch
@@ -65,43 +38,12 @@ one weight matrix and one bias vector.
 As always, we allocate memory
 for the gradients of the loss with respect to these parameters.
 
-:begin_tab:`mxnet`
-In the code below, we first define and initialize the parameters
-and then enable gradient tracking.
-:end_tab:
 
-:begin_tab:`pytorch`
 In the code below we use `nn.Parameter`
 to automatically register
 a class attribute as a parameter to be tracked by `autograd` (:numref:`sec_autograd`).
-:end_tab:
-
-:begin_tab:`tensorflow`
-In the code below we use `tf.Variable`
-to define the model parameter.
-:end_tab:
-
-:begin_tab:`jax`
-In the code below we use `flax.linen.Module.param`
-to define the model parameter.
-:end_tab:
 
 ```{.python .input}
-%%tab mxnet
-class MLPScratch(d2l.Classifier):
-    def __init__(self, num_inputs, num_outputs, num_hiddens, lr, sigma=0.01):
-        super().__init__()
-        self.save_hyperparameters()
-        self.W1 = np.random.randn(num_inputs, num_hiddens) * sigma
-        self.b1 = np.zeros(num_hiddens)
-        self.W2 = np.random.randn(num_hiddens, num_outputs) * sigma
-        self.b2 = np.zeros(num_outputs)
-        for param in self.get_scratch_params():
-            param.attach_grad()
-```
-
-```{.python .input}
-%%tab pytorch
 class MLPScratch(d2l.Classifier):
     def __init__(self, num_inputs, num_outputs, num_hiddens, lr, sigma=0.01):
         super().__init__()
@@ -112,67 +54,17 @@ class MLPScratch(d2l.Classifier):
         self.b2 = nn.Parameter(torch.zeros(num_outputs))
 ```
 
-```{.python .input}
-%%tab tensorflow
-class MLPScratch(d2l.Classifier):
-    def __init__(self, num_inputs, num_outputs, num_hiddens, lr, sigma=0.01):
-        super().__init__()
-        self.save_hyperparameters()
-        self.W1 = tf.Variable(
-            tf.random.normal((num_inputs, num_hiddens)) * sigma)
-        self.b1 = tf.Variable(tf.zeros(num_hiddens))
-        self.W2 = tf.Variable(
-            tf.random.normal((num_hiddens, num_outputs)) * sigma)
-        self.b2 = tf.Variable(tf.zeros(num_outputs))
-```
-
-```{.python .input}
-%%tab jax
-class MLPScratch(d2l.Classifier):
-    num_inputs: int
-    num_outputs: int
-    num_hiddens: int
-    lr: float
-    sigma: float = 0.01
-
-    def setup(self):
-        self.W1 = self.param('W1', nn.initializers.normal(self.sigma),
-                             (self.num_inputs, self.num_hiddens))
-        self.b1 = self.param('b1', nn.initializers.zeros, self.num_hiddens)
-        self.W2 = self.param('W2', nn.initializers.normal(self.sigma),
-                             (self.num_hiddens, self.num_outputs))
-        self.b2 = self.param('b2', nn.initializers.zeros, self.num_outputs)
-```
-
 ### Model
 
 To make sure we know how everything works,
 we will [**implement the ReLU activation**] ourselves
 rather than invoking the built-in `relu` function directly.
 
-```{.python .input}
-%%tab mxnet
-def relu(X):
-    return np.maximum(X, 0)
-```
 
 ```{.python .input}
-%%tab pytorch
 def relu(X):
     a = torch.zeros_like(X)
     return torch.max(X, a)
-```
-
-```{.python .input}
-%%tab tensorflow
-def relu(X):
-    return tf.math.maximum(X, 0)
-```
-
-```{.python .input}
-%%tab jax
-def relu(X):
-    return jnp.maximum(X, 0)
 ```
 
 Since we are disregarding spatial structure,
@@ -182,7 +74,6 @@ Finally, we (**implement our model**)
 with just a few lines of code. Since we use the framework built-in autograd this is all that it takes.
 
 ```{.python .input}
-%%tab all
 @d2l.add_to_class(MLPScratch)
 def forward(self, X):
     X = d2l.reshape(X, (-1, self.num_inputs))
@@ -196,7 +87,6 @@ Fortunately, [**the training loop for MLPs
 is exactly the same as for softmax regression.**] We define the model, data, and trainer, then finally invoke the `fit` method on model and data.
 
 ```{.python .input}
-%%tab all
 model = MLPScratch(num_inputs=784, num_outputs=10, num_hiddens=256, lr=0.1)
 data = d2l.FashionMNIST(batch_size=256)
 trainer = d2l.Trainer(max_epochs=10)
@@ -217,54 +107,14 @@ the only difference is that we add
 The first is [**the hidden layer**],
 the second is the output layer.
 
-```{.python .input}
-%%tab mxnet
-class MLP(d2l.Classifier):
-    def __init__(self, num_outputs, num_hiddens, lr):
-        super().__init__()
-        self.save_hyperparameters()
-        self.net = nn.Sequential()
-        self.net.add(nn.Dense(num_hiddens, activation='relu'),
-                     nn.Dense(num_outputs))
-        self.net.initialize()
-```
 
 ```{.python .input}
-%%tab pytorch
 class MLP(d2l.Classifier):
     def __init__(self, num_outputs, num_hiddens, lr):
         super().__init__()
         self.save_hyperparameters()
         self.net = nn.Sequential(nn.Flatten(), nn.LazyLinear(num_hiddens),
                                  nn.ReLU(), nn.LazyLinear(num_outputs))
-```
-
-```{.python .input}
-%%tab tensorflow
-class MLP(d2l.Classifier):
-    def __init__(self, num_outputs, num_hiddens, lr):
-        super().__init__()
-        self.save_hyperparameters()
-        self.net = tf.keras.models.Sequential([
-            tf.keras.layers.Flatten(),
-            tf.keras.layers.Dense(num_hiddens, activation='relu'),
-            tf.keras.layers.Dense(num_outputs)])
-```
-
-```{.python .input}
-%%tab jax
-class MLP(d2l.Classifier):
-    num_outputs: int
-    num_hiddens: int
-    lr: float
-
-    @nn.compact
-    def __call__(self, X):
-        X = X.reshape((X.shape[0], -1))  # Flatten
-        X = nn.Dense(self.num_hiddens)(X)
-        X = nn.relu(X)
-        X = nn.Dense(self.num_outputs)(X)
-        return X
 ```
 
 Previously, we defined `forward` methods for models to transform input using the model parameters.
@@ -294,7 +144,6 @@ matters concerning the model architecture
 from orthogonal considerations.
 
 ```{.python .input}
-%%tab all
 model = MLP(num_outputs=10, num_hiddens=256, lr=0.1)
 trainer.fit(model, data)
 ```
@@ -323,18 +172,5 @@ Nonetheless, you have now reached the state of the art of the late 1980s when fu
 1. Try out different activation functions. Which one works best?
 1. Is there a difference between weight initializations of the network? Does it matter?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/92)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/93)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/227)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17985)
-:end_tab:

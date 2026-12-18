@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(["pytorch"])
-```
-
 # Hyperparameter Optimization API
 :label:`sec_api_hpo`
 
@@ -22,7 +17,6 @@ libraries, such as Syne Tune :cite:`salinas-automl22`, Ray Tune
 :cite:`liaw-arxiv18` or Optuna :cite:`akiba-sigkdd19`.
 
 ```{.python .input  n=2}
-%%tab pytorch
 import time
 from d2l import torch as d2l
 from scipy import stats
@@ -41,7 +35,6 @@ algorithms are able to sample more promising candidates over time. We add the
 then be exploited to improve our sampling distribution.
 
 ```{.python .input  n=3}
-%%tab pytorch
 class HPOSearcher(d2l.HyperParameters):  #@save
     def sample_configuration() -> dict:
         raise NotImplementedError
@@ -56,7 +49,6 @@ prescribe the first configuration to be evaluated via `initial_config`, while
 subsequent ones are drawn at random.
 
 ```{.python .input  n=4}
-%%tab pytorch
 class RandomSearcher(HPOSearcher):  #@save
     def __init__(self, config_space: dict, initial_config=None):
         self.save_hyperparameters()
@@ -85,7 +77,6 @@ model for). The `update` method is called whenever a trial returns a new
 observation.
 
 ```{.python .input  n=5}
-%%tab pytorch
 class HPOScheduler(d2l.HyperParameters):  #@save
     def suggest(self) -> dict:
         raise NotImplementedError
@@ -99,7 +90,6 @@ scheduler that schedules a new configuration every time new resources become
 available.
 
 ```{.python .input  n=6}
-%%tab pytorch
 class BasicScheduler(HPOScheduler):  #@save
     def __init__(self, searcher: HPOSearcher):
         self.save_hyperparameters()
@@ -120,7 +110,6 @@ will serve as a basic example. We will later use *Syne Tune* for more scalable
 distributed HPO cases.
 
 ```{.python .input  n=7}
-%%tab pytorch
 class HPOTuner(d2l.HyperParameters):  #@save
     def __init__(self, scheduler: HPOScheduler, objective: callable):
         self.save_hyperparameters()
@@ -158,7 +147,6 @@ make a decision (call of `scheduler.suggest`). In the sequel, we will plot
 found by an optimizer works, but also how quickly an optimizer is able to find it.
 
 ```{.python .input  n=8}
-%%tab pytorch
 @d2l.add_to_class(HPOTuner)  #@save
 def bookkeeping(self, config: dict, error: float, runtime: float):
     self.records.append({"config": config, "error": error, "runtime": runtime})
@@ -182,7 +170,6 @@ from :numref:`sec_lenet`. We being by defining the objective function, which
 will once more be validation error.
 
 ```{.python .input  n=9}
-%%tab pytorch
 def hpo_objective_lenet(learning_rate, batch_size, max_epochs=10):  #@save
     model = d2l.LeNet(lr=learning_rate, num_classes=10)
     trainer = d2l.HPOTrainer(max_epochs=max_epochs, num_gpus=1)
@@ -271,6 +258,4 @@ algorithms, and potential pitfall one needs to be aware.
     2. Re-run the experiment from the previous exercise, but using your new searcher instead of `RandomSearcher`. Experiment with different values for `probab_local`, `num_init_random`. However, note that a proper comparison between different HPO methods requires repeating experiments several times, and ideally considering a number of benchmark tasks.
 
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12092)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Linear Algebra
 :label:`sec_linear-algebra`
 
@@ -16,25 +11,9 @@ to the most essential concepts,
 starting from scalar arithmetic
 and ramping up to matrix multiplication.
 
-```{.python .input}
-%%tab mxnet
-from mxnet import np, npx
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 import torch
-```
-
-```{.python .input}
-%%tab tensorflow
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from jax import numpy as jnp
 ```
 
 ## Scalars
@@ -75,34 +54,10 @@ Below, we assign two scalars
 and perform the familiar addition, multiplication,
 division, and exponentiation operations.
 
-```{.python .input}
-%%tab mxnet
-x = np.array(3.0)
-y = np.array(2.0)
-
-x + y, x * y, x / y, x ** y
-```
 
 ```{.python .input}
-%%tab pytorch
 x = torch.tensor(3.0)
 y = torch.tensor(2.0)
-
-x + y, x * y, x / y, x**y
-```
-
-```{.python .input}
-%%tab tensorflow
-x = tf.constant(3.0)
-y = tf.constant(2.0)
-
-x + y, x * y, x / y, x**y
-```
-
-```{.python .input}
-%%tab jax
-x = jnp.array(3.0)
-y = jnp.array(2.0)
 
 x + y, x * y, x / y, x**y
 ```
@@ -133,27 +88,9 @@ Vectors are implemented as $1^{\textrm{st}}$-order tensors.
 In general, such tensors can have arbitrary lengths,
 subject to memory limitations. Caution: in Python, as in most programming languages, vector indices start at $0$, also known as *zero-based indexing*, whereas in linear algebra subscripts begin at $1$ (one-based indexing).
 
-```{.python .input}
-%%tab mxnet
-x = np.arange(3)
-x
-```
 
 ```{.python .input}
-%%tab pytorch
 x = torch.arange(3)
-x
-```
-
-```{.python .input}
-%%tab tensorflow
-x = tf.range(3)
-x
-```
-
-```{.python .input}
-%%tab jax
-x = jnp.arange(3)
 x
 ```
 
@@ -172,7 +109,6 @@ and *row vectors* whose elements are stacked horizontally.
 Recall that [**we access a tensor's elements via indexing.**]
 
 ```{.python .input}
-%%tab all
 x[2]
 ```
 
@@ -183,7 +119,6 @@ Formally, we call $n$ the *dimensionality* of the vector.
 accessible via Python's built-in `len` function.
 
 ```{.python .input}
-%%tab all
 len(x)
 ```
 
@@ -192,7 +127,6 @@ The shape is a tuple that indicates a tensor's length along each axis.
 (**Tensors with just one axis have shapes with just one element.**)
 
 ```{.python .input}
-%%tab all
 x.shape
 ```
 
@@ -234,27 +168,9 @@ by a $2^{\textrm{nd}}$-order tensor with shape ($m$, $n$).
 into an $m \times n$ matrix**]
 by passing the desired shape to `reshape`:
 
-```{.python .input}
-%%tab mxnet
-A = np.arange(6).reshape(3, 2)
-A
-```
 
 ```{.python .input}
-%%tab pytorch
 A = torch.arange(6).reshape(3, 2)
-A
-```
-
-```{.python .input}
-%%tab tensorflow
-A = tf.reshape(tf.range(6), (3, 2))
-A
-```
-
-```{.python .input}
-%%tab jax
-A = jnp.arange(6).reshape(3, 2)
 A
 ```
 
@@ -280,49 +196,24 @@ $$
 In code, we can access any (**matrix's transpose**) as follows:
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 A.T
 ```
 
-```{.python .input}
-%%tab tensorflow
-tf.transpose(A)
-```
 
 [**Symmetric matrices are the subset of square matrices
 that are equal to their own transposes:
 $\mathbf{A} = \mathbf{A}^\top$.**]
 The following matrix is symmetric:
 
-```{.python .input}
-%%tab mxnet
-A = np.array([[1, 2, 3], [2, 0, 4], [3, 4, 5]])
-A == A.T
-```
 
 ```{.python .input}
-%%tab pytorch
 A = torch.tensor([[1, 2, 3], [2, 0, 4], [3, 4, 5]])
-A == A.T
-```
-
-```{.python .input}
-%%tab tensorflow
-A = tf.constant([[1, 2, 3], [2, 0, 4], [3, 4, 5]])
-A == tf.transpose(A)
-```
-
-```{.python .input}
-%%tab jax
-A = jnp.array([[1, 2, 3], [2, 0, 4], [3, 4, 5]])
 A == A.T
 ```
 
 Matrices are useful for representing datasets.
 Typically, rows correspond to individual records
 and columns correspond to distinct attributes.
-
-
 
 ## Tensors
 
@@ -359,24 +250,9 @@ along the first axis.
 Higher-order tensors are constructed, as were vectors and matrices,
 by growing the number of shape components.
 
-```{.python .input}
-%%tab mxnet
-np.arange(24).reshape(2, 3, 4)
-```
 
 ```{.python .input}
-%%tab pytorch
 torch.arange(24).reshape(2, 3, 4)
-```
-
-```{.python .input}
-%%tab tensorflow
-tf.reshape(tf.range(24), (2, 3, 4))
-```
-
-```{.python .input}
-%%tab jax
-jnp.arange(24).reshape(2, 3, 4)
 ```
 
 ## Basic Properties of Tensor Arithmetic
@@ -388,31 +264,10 @@ For example, elementwise operations
 produce outputs that have the
 same shape as their operands.
 
-```{.python .input}
-%%tab mxnet
-A = np.arange(6).reshape(2, 3)
-B = A.copy()  # Assign a copy of A to B by allocating new memory
-A, A + B
-```
 
 ```{.python .input}
-%%tab pytorch
 A = torch.arange(6, dtype=torch.float32).reshape(2, 3)
 B = A.clone()  # Assign a copy of A to B by allocating new memory
-A, A + B
-```
-
-```{.python .input}
-%%tab tensorflow
-A = tf.reshape(tf.range(6, dtype=tf.float32), (2, 3))
-B = A  # No cloning of A to B by allocating new memory
-A, A + B
-```
-
-```{.python .input}
-%%tab jax
-A = jnp.arange(6, dtype=jnp.float32).reshape(2, 3)
-B = A
 A, A + B
 ```
 
@@ -421,8 +276,6 @@ is called their *Hadamard product***] (denoted $\odot$).
 We can spell out the entries
 of the Hadamard product of two matrices
 $\mathbf{A}, \mathbf{B} \in \mathbb{R}^{m \times n}$:
-
-
 
 $$
 \mathbf{A} \odot \mathbf{B} =
@@ -435,7 +288,6 @@ $$
 $$
 
 ```{.python .input}
-%%tab all
 A * B
 ```
 
@@ -443,31 +295,10 @@ A * B
 with the same shape as the original tensor.
 Here, each element of the tensor is added to (or multiplied by) the scalar.
 
-```{.python .input}
-%%tab mxnet
-a = 2
-X = np.arange(24).reshape(2, 3, 4)
-a + X, (a * X).shape
-```
 
 ```{.python .input}
-%%tab pytorch
 a = 2
 X = torch.arange(24).reshape(2, 3, 4)
-a + X, (a * X).shape
-```
-
-```{.python .input}
-%%tab tensorflow
-a = 2
-X = tf.reshape(tf.range(24), (2, 3, 4))
-a + X, (a * X).shape
-```
-
-```{.python .input}
-%%tab jax
-a = 2
-X = jnp.arange(24).reshape(2, 3, 4)
 a + X, (a * X).shape
 ```
 
@@ -478,27 +309,9 @@ Often, we wish to calculate [**the sum of a tensor's elements.**]
 To express the sum of the elements in a vector $\mathbf{x}$ of length $n$,
 we write $\sum_{i=1}^n x_i$. There is a simple function for it:
 
-```{.python .input}
-%%tab mxnet
-x = np.arange(3)
-x, x.sum()
-```
 
 ```{.python .input}
-%%tab pytorch
 x = torch.arange(3, dtype=torch.float32)
-x, x.sum()
-```
-
-```{.python .input}
-%%tab tensorflow
-x = tf.range(3, dtype=tf.float32)
-x, tf.reduce_sum(x)
-```
-
-```{.python .input}
-%%tab jax
-x = jnp.arange(3, dtype=jnp.float32)
 x, x.sum()
 ```
 
@@ -509,14 +322,9 @@ of an $m \times n$ matrix $\mathbf{A}$
 could be written $\sum_{i=1}^{m} \sum_{j=1}^{n} a_{ij}$.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 A.shape, A.sum()
 ```
 
-```{.python .input}
-%%tab tensorflow
-A.shape, tf.reduce_sum(A)
-```
 
 By default, invoking the sum function
 *reduces* a tensor along all of its axes,
@@ -530,39 +338,24 @@ to generate the output vector,
 this axis is missing from the shape of the output.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 A.shape, A.sum(axis=0).shape
 ```
 
-```{.python .input}
-%%tab tensorflow
-A.shape, tf.reduce_sum(A, axis=0).shape
-```
 
 Specifying `axis=1` will reduce the column dimension (axis 1) by summing up elements of all the columns.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 A.shape, A.sum(axis=1).shape
 ```
 
-```{.python .input}
-%%tab tensorflow
-A.shape, tf.reduce_sum(A, axis=1).shape
-```
 
 Reducing a matrix along both rows and columns via summation
 is equivalent to summing up all the elements of the matrix.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 A.sum(axis=[0, 1]) == A.sum()  # Same as A.sum()
 ```
 
-```{.python .input}
-%%tab tensorflow
-tf.reduce_sum(A, axis=[0, 1]), tf.reduce_sum(A)  # Same as tf.reduce_sum(A)
-```
 
 [**A related quantity is the *mean*, also called the *average*.**]
 We calculate the mean by dividing the sum
@@ -571,33 +364,19 @@ Because computing the mean is so common,
 it gets a dedicated library function
 that works analogously to `sum`.
 
-```{.python .input}
-%%tab mxnet, jax
-A.mean(), A.sum() / A.size
-```
 
 ```{.python .input}
-%%tab pytorch
 A.mean(), A.sum() / A.numel()
 ```
 
-```{.python .input}
-%%tab tensorflow
-tf.reduce_mean(A), tf.reduce_sum(A) / tf.size(A).numpy()
-```
 
 Likewise, the function for calculating the mean
 can also reduce a tensor along specific axes.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 A.mean(axis=0), A.sum(axis=0) / A.shape[0]
 ```
 
-```{.python .input}
-%%tab tensorflow
-tf.reduce_mean(A, axis=0), tf.reduce_sum(A, axis=0) / A.shape[0]
-```
 
 ## Non-Reduction Sum
 :label:`subsec_lin-alg-non-reduction`
@@ -607,23 +386,16 @@ when invoking the function for calculating the sum or mean.
 This matters when we want to use the broadcast mechanism.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 sum_A = A.sum(axis=1, keepdims=True)
 sum_A, sum_A.shape
 ```
 
-```{.python .input}
-%%tab tensorflow
-sum_A = tf.reduce_sum(A, axis=1, keepdims=True)
-sum_A, sum_A.shape
-```
 
 For instance, since `sum_A` keeps its two axes after summing each row,
 we can (**divide `A` by `sum_A` with broadcasting**)
 to create a matrix where each row sums up to $1$.
 
 ```{.python .input}
-%%tab all
 A / sum_A
 ```
 
@@ -632,14 +404,9 @@ say `axis=0` (row by row), we can call the `cumsum` function.
 By design, this function does not reduce the input tensor along any axis.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 A.cumsum(axis=0)
 ```
 
-```{.python .input}
-%%tab tensorflow
-tf.cumsum(A, axis=0)
-```
 
 ## Dot Products
 
@@ -655,51 +422,18 @@ $\mathbf{x}^\top \mathbf{y} = \sum_{i=1}^{d} x_i y_i$.
 
 [~~The *dot product* of two vectors is a sum over the products of the elements at the same position~~]
 
-```{.python .input}
-%%tab mxnet
-y = np.ones(3)
-x, y, np.dot(x, y)
-```
 
 ```{.python .input}
-%%tab pytorch
 y = torch.ones(3, dtype = torch.float32)
 x, y, torch.dot(x, y)
-```
-
-```{.python .input}
-%%tab tensorflow
-y = tf.ones(3, dtype=tf.float32)
-x, y, tf.tensordot(x, y, axes=1)
-```
-
-```{.python .input}
-%%tab jax
-y = jnp.ones(3, dtype = jnp.float32)
-x, y, jnp.dot(x, y)
 ```
 
 Equivalently, (**we can calculate the dot product of two vectors
 by performing an elementwise multiplication followed by a sum:**)
 
-```{.python .input}
-%%tab mxnet
-np.sum(x * y)
-```
 
 ```{.python .input}
-%%tab pytorch
 torch.sum(x * y)
-```
-
-```{.python .input}
-%%tab tensorflow
-tf.reduce_sum(x * y)
-```
-
-```{.python .input}
-%%tab jax
-jnp.sum(x * y)
 ```
 
 Dot products are useful in a wide range of contexts.
@@ -771,17 +505,7 @@ the key calculation involved in computing
 the outputs of each layer in a neural network
 given the outputs from the previous layer.
 
-:begin_tab:`mxnet`
-To express a matrix--vector product in code,
-we use the same `dot` function.
-The operation is inferred
-based on the type of the arguments.
-Note that the column dimension of `A`
-(its length along axis 1)
-must be the same as the dimension of `x` (its length).
-:end_tab:
 
-:begin_tab:`pytorch`
 To express a matrix--vector product in code,
 we use the `mv` function.
 Note that the column dimension of `A`
@@ -792,34 +516,9 @@ that can execute both matrix--vector
 and matrix--matrix products
 (depending on its arguments).
 Thus we can write `A@x`.
-:end_tab:
-
-:begin_tab:`tensorflow`
-To express a matrix--vector product in code,
-we use the `matvec` function.
-Note that the column dimension of `A`
-(its length along axis 1)
-must be the same as the dimension of `x` (its length).
-:end_tab:
 
 ```{.python .input}
-%%tab mxnet
-A.shape, x.shape, np.dot(A, x)
-```
-
-```{.python .input}
-%%tab pytorch
 A.shape, x.shape, torch.mv(A, x), A@x
-```
-
-```{.python .input}
-%%tab tensorflow
-A.shape, x.shape, tf.linalg.matvec(A, x)
-```
-
-```{.python .input}
-%%tab jax
-A.shape, x.shape, jnp.matmul(A, x)
 ```
 
 ## Matrix--Matrix Multiplication
@@ -900,28 +599,10 @@ Here, `A` is a matrix with two rows and three columns,
 and `B` is a matrix with three rows and four columns.
 After multiplication, we obtain a matrix with two rows and four columns.
 
-```{.python .input}
-%%tab mxnet
-B = np.ones(shape=(3, 4))
-np.dot(A, B)
-```
 
 ```{.python .input}
-%%tab pytorch
 B = torch.ones(3, 4)
 torch.mm(A, B), A@B
-```
-
-```{.python .input}
-%%tab tensorflow
-B = tf.ones((3, 4), tf.float32)
-tf.matmul(A, B)
-```
-
-```{.python .input}
-%%tab jax
-B = jnp.ones((3, 4))
-jnp.matmul(A, B)
 ```
 
 The term *matrix--matrix multiplication* is
@@ -962,28 +643,10 @@ Formally, this is called [**the $\ell_2$ *norm***] and expressed as
 
 The method `norm` calculates the $\ell_2$ norm.
 
-```{.python .input}
-%%tab mxnet
-u = np.array([3, -4])
-np.linalg.norm(u)
-```
 
 ```{.python .input}
-%%tab pytorch
 u = torch.tensor([3.0, -4.0])
 torch.norm(u)
-```
-
-```{.python .input}
-%%tab tensorflow
-u = tf.constant([3.0, -4.0])
-tf.norm(u)
-```
-
-```{.python .input}
-%%tab jax
-u = jnp.array([3.0, -4.0])
-jnp.linalg.norm(u)
 ```
 
 [**The $\ell_1$ norm**] is also common
@@ -998,24 +661,9 @@ To compute the $\ell_1$ norm,
 we compose the absolute value
 with the sum operation.
 
-```{.python .input}
-%%tab mxnet
-np.abs(u).sum()
-```
 
 ```{.python .input}
-%%tab pytorch
 torch.abs(u).sum()
-```
-
-```{.python .input}
-%%tab tensorflow
-tf.reduce_sum(tf.abs(u))
-```
-
-```{.python .input}
-%%tab jax
-jnp.linalg.norm(u, ord=1) # same as jnp.abs(u).sum()
 ```
 
 Both the $\ell_2$ and $\ell_1$ norms are special cases
@@ -1042,24 +690,9 @@ an $\ell_2$ norm of a matrix-shaped vector.
 Invoking the following function will calculate
 the Frobenius norm of a matrix.
 
-```{.python .input}
-%%tab mxnet
-np.linalg.norm(np.ones((4, 9)))
-```
 
 ```{.python .input}
-%%tab pytorch
 torch.norm(torch.ones((4, 9)))
-```
-
-```{.python .input}
-%%tab tensorflow
-tf.norm(tf.ones((4, 9)))
-```
-
-```{.python .input}
-%%tab jax
-jnp.linalg.norm(jnp.ones((4, 9)))
 ```
 
 While we do not want to get too far ahead of ourselves,
@@ -1142,18 +775,5 @@ To recap:
 1. Consider three large matrices, say $\mathbf{A} \in \mathbb{R}^{2^{10} \times 2^{16}}$, $\mathbf{B} \in \mathbb{R}^{2^{16} \times 2^{5}}$ and $\mathbf{C} \in \mathbb{R}^{2^{5} \times 2^{16}}$. Is there any difference in speed depending on whether you compute $\mathbf{A} \mathbf{B}$ or $\mathbf{A} \mathbf{C}^\top$? Why? What changes if you initialize $\mathbf{C} = \mathbf{B}^\top$ without cloning memory? Why?
 1. Consider three matrices, say $\mathbf{A}, \mathbf{B}, \mathbf{C} \in \mathbb{R}^{100 \times 200}$. Construct a tensor with three axes by stacking $[\mathbf{A}, \mathbf{B}, \mathbf{C}]$. What is the dimensionality? Slice out the second coordinate of the third axis to recover $\mathbf{B}$. Check that your answer is correct.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/30)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/31)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/196)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17968)
-:end_tab:

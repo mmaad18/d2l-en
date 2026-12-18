@@ -27,64 +27,53 @@ $$
 
 where $\| \cdot \|_{\mathcal{O}}$ means only the contribution of observed ratings are considered, that is, only weights that are associated with observed inputs are updated during back-propagation.
 
-```{.python .input  n=3}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import autograd, gluon, np, npx
-from mxnet.gluon import nn
-import mxnet as mx
-
-npx.set_np()
+```{.python .input}
+import torch
+from torch import nn
+from d2l import torch as d2l
 ```
 
 ## Implementing the Model
 
 A typical autoencoder consists of an encoder and a decoder. The encoder projects the input to hidden representations and the decoder maps the hidden layer to the reconstruction layer. We follow this practice and create the encoder and decoder with fully connected layers. The activation of encoder is set to `sigmoid` by default and no activation is applied for decoder. Dropout is included after the encoding transformation to reduce over-fitting. The gradients of unobserved inputs are masked out to ensure that only observed ratings contribute to the model learning process.
 
-```{.python .input  n=2}
-#@tab mxnet
-class AutoRec(nn.Block):
+```{.python .input}
+class AutoRec(nn.Module):
     def __init__(self, num_hidden, num_users, dropout=0.05):
-        super(AutoRec, self).__init__()
-        self.encoder = nn.Dense(num_hidden, activation='sigmoid',
-                                use_bias=True)
-        self.decoder = nn.Dense(num_users, use_bias=True)
+        super().__init__()
+        self.encoder = nn.Sequential(nn.Linear(num_users, num_hidden),
+                                     nn.Sigmoid())
+        self.decoder = nn.Linear(num_hidden, num_users)
         self.dropout = nn.Dropout(dropout)
 
-    def forward(self, input):
-        hidden = self.dropout(self.encoder(input))
+    def forward(self, ratings):
+        hidden = self.dropout(self.encoder(ratings))
         pred = self.decoder(hidden)
-        if autograd.is_training():  # Mask the gradient during training
-            return pred * np.sign(input)
-        else:
-            return pred
+        if self.training:
+            return pred * (ratings != 0)
+        return pred
 ```
 
 ## Reimplementing the Evaluator
 
-Since the input and output have been changed, we need to reimplement the evaluation function, while we still use RMSE as the accuracy measure.
+At evaluation time, `net.eval()` disables dropout and the training mask. We reconstruct each item from **training** ratings only, in the original item order. To compute RMSE, we select just the entries for which we have held-out ratings.
 
-```{.python .input  n=3}
-#@tab mxnet
+```{.python .input}
+@torch.no_grad()
 def evaluator(network, inter_matrix, test_data, devices):
-    scores = []
-    for values in inter_matrix:
-        feat = gluon.utils.split_and_load(values, devices, even_split=False)
-        scores.extend([network(i).asnumpy() for i in feat])
-    recons = np.array([item for sublist in scores for item in sublist])
-    # Calculate the test RMSE
-    rmse = np.sqrt(np.sum(np.square(test_data - np.sign(test_data) * recons))
-                   / np.sum(np.sign(test_data)))
-    return float(rmse)
+    network.eval()
+    scores = [network(batch.to(devices[0])).cpu() for batch in inter_matrix]
+    recons = torch.cat(scores)
+    mask = test_data != 0
+    return (test_data[mask] - recons[mask]).square().mean().sqrt().item()
 ```
 
 ## Training and Evaluating the Model
 
-Now, let's train and evaluate AutoRec on the MovieLens dataset. We can clearly see that the test RMSE is lower than the matrix factorization model, confirming the effectiveness of neural networks in the rating prediction task.
+Now, let's train and evaluate AutoRec on MovieLens. Each row of `train_inter_mat` corresponds to one item. We shuffle these rows for training but not for evaluation, so the reconstructed rows line up with `test_inter_mat`.
 
-```{.python .input  n=4}
-#@tab mxnet
-devices = d2l.try_all_gpus()
+```{.python .input}
+devices = d2l.try_all_gpus() or [d2l.cpu()]
 # Load the MovieLens 100K dataset
 df, num_users, num_items = d2l.read_data_ml100k()
 train_data, test_data = d2l.split_data_ml100k(df, num_users, num_items)
@@ -92,19 +81,14 @@ _, _, _, train_inter_mat = d2l.load_data_ml100k(train_data, num_users,
                                                 num_items)
 _, _, _, test_inter_mat = d2l.load_data_ml100k(test_data, num_users,
                                                num_items)
-train_iter = gluon.data.DataLoader(train_inter_mat, shuffle=True,
-                                   last_batch="rollover", batch_size=256,
-                                   num_workers=d2l.get_dataloader_workers())
-test_iter = gluon.data.DataLoader(np.array(train_inter_mat), shuffle=False,
-                                  last_batch="keep", batch_size=1024,
-                                  num_workers=d2l.get_dataloader_workers())
+train_iter = torch.utils.data.DataLoader(train_inter_mat, batch_size=256,
+                                         shuffle=True)
+test_iter = torch.utils.data.DataLoader(train_inter_mat, batch_size=1024)
 # Model initialization, training, and evaluation
-net = AutoRec(500, num_users)
-net.initialize(ctx=devices, force_reinit=True, init=mx.init.Normal(0.01))
-lr, num_epochs, wd, optimizer = 0.002, 25, 1e-5, 'adam'
-loss = gluon.loss.L2Loss()
-trainer = gluon.Trainer(net.collect_params(), optimizer,
-                        {"learning_rate": lr, 'wd': wd})
+net = AutoRec(500, num_users).apply(d2l.init_recsys).to(devices[0])
+lr, num_epochs, wd = 0.002, 25, 1e-5
+loss = nn.MSELoss()
+trainer = torch.optim.Adam(net.parameters(), lr=lr, weight_decay=wd)
 d2l.train_recsys_rating(net, train_iter, test_iter, loss, trainer, num_epochs,
                         devices, evaluator, inter_mat=test_inter_mat)
 ```
@@ -112,7 +96,7 @@ d2l.train_recsys_rating(net, train_iter, test_iter, loss, trainer, num_epochs,
 ## Summary
 
 * We can frame the matrix factorization algorithm with autoencoders, while integrating non-linear layers and dropout regularization.
-* Experiments on the MovieLens 100K dataset show that AutoRec achieves superior performance than matrix factorization.
+* AutoRec learns from observed ratings and predicts missing ones. To compare its RMSE with matrix factorization, use the same train-test split for both models.
 
 
 
@@ -122,6 +106,4 @@ d2l.train_recsys_rating(net, train_iter, test_iter, loss, trainer, num_epochs,
 * Try to add more hidden layers. Is it helpful to improve the model performance?
 * Can you find a better combination of decoder and encoder activation functions?
 
-:begin_tab:`mxnet`
 [Discussions](https://discuss.d2l.ai/t/401)
-:end_tab:

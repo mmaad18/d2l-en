@@ -4,35 +4,11 @@
 This section displays classes and functions (sorted alphabetically) in the `d2l` package, showing where they are defined in the book so you can find more detailed implementations and explanations. 
 See also the source code on the [GitHub repository](https://github.com/d2l-ai/d2l-en/tree/master/d2l).
 
-:begin_tab:`pytorch`
-
 ```eval_rst
 
 .. currentmodule:: d2l.torch
 
 ```
-
-:begin_tab:`mxnet`
-
-```eval_rst
-
-.. currentmodule:: d2l.mxnet
-
-```
-
-:end_tab:
-
-
-:begin_tab:`tensorflow`
-
-```eval_rst
-
-.. currentmodule:: d2l.torch
-
-```
-
-
-:end_tab:
 
 ## Classes
 
@@ -194,4 +170,3 @@ See also the source code on the [GitHub repository](https://github.com/d2l-ai/d2
 .. autofunction:: use_svg_display
 
 ```
-

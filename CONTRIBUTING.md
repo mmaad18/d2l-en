@@ -45,11 +45,10 @@ If you'd like to contribute, but don't have a project in mind, look at the [open
 In addition to written content, we really appreciate new examples and code samples for our documentation, such as examples for different platforms or environments, and code samples in additional languages.
 
 
-## How to change code in one of the frameworks?
+## How to change PyTorch code
 
-This section describes the development environment setup and workflow
-which should be followed when modifying/porting python code and making
-changes to one of the machine learning frameworks in the book.
+This section describes the development environment and workflow for modifying
+the book's PyTorch examples.
 We follow a set of pre-defined [style guidelines](https://github.com/d2l-ai/d2l-en/blob/master/STYLE_GUIDE.md)
 for consistent code quality throughout the book and expect the same
 from our community contributors. You may need to check other chapters
@@ -73,27 +72,12 @@ git clone https://github.com/<UserName>/d2l-en.git
 * Setup your local environment: Create an empty conda environment
 (you may refer to our [Miniconda Installation](https://d2l.ai/chapter_installation/index.html#installing-miniconda) section in the book).
 
-* Install the required packages after activating the environment.
-What are the required packages? This depends on the framework you wish to edit. Note that master and release branches may have different
-versions of a framework. For more details, you may refer to our [installation section](https://d2l.ai/chapter_installation/index.html).
-See example installation below:
+* Activate the environment and install the tested PyTorch packages.
 
 ```bash
 conda activate d2l
 
-# PyTorch
-pip install torch==<version> torchvision==<version>
-# pip install torch==2.0.0 torchvision==0.15.0
-
-# MXNet
-pip install mxnet==<version>
-# pip install mxnet==1.9.1
-# or for gpu
-# pip install mxnet-cu112==1.9.1
-
-# Tensorflow
-pip install tensorflow==<version> tensorflow-probability==<version>
-# pip install tensorflow==2.12.0 tensorflow-probability==0.19.0
+pip install torch==2.0.0 torchvision==0.15.1
 ```
 
 Compilation of the book is powered by the
@@ -111,18 +95,11 @@ NOTE: `d2l` and `d2lbook` are different packages. (avoid any confusion)
 cd d2l-en
 
 # Install the d2l package
-python setup.py develop
+python -m pip install -e .
 ```
 
-Now you can use `from d2l import <framework_name> as d2l` within the
+Now you can use `from d2l import torch as d2l` within the
 environment to access the saved functions and also edit them on the fly.
-
-When adding a code cell from a specific framework, one needs to specify
-the framework by commenting the following on top of a cell: `#@tab tensorflow`
-for example. If the code tab is exactly the same for all frameworks then
-use `#@tab all`. This information is required by the `d2lbook` package to
-build the website, pdf, etc. We recommend looking at some of the notebooks
-for reference.
 
 
 ### How to open/edit markdown files using Jupyter Notebook?
@@ -132,7 +109,7 @@ in jupyter. First, install the notedown plugin, run jupyter, and
 load the plugin as shown below:
 
 ```bash
-pip install mu-notedown  # You may need to uninstall the original notedown.
+pip install "notebook<7" d2l-notedown  # Requires the classic Notebook interface.
 jupyter notebook --NotebookApp.contents_manager_class='notedown.NotedownContentsManager'
 ```
 
@@ -159,40 +136,23 @@ Please refer to the section on [markdown files in jupyter](https://d2l.ai/chapte
 for more details.
 
 
-#### d2lbook activate
-
-Now to start working on a particular framework for a section,
-only activate the framework tab you wish to use,
-like this -> `d2lbook activate <framework_name> chapter_preliminaries/ndarray.md`,
-so the `<framework_name>` code blocks become python blocks and
-other frameworks are ignored when running the notebook.
-
-When you are done editing a notebook, please save it and
-remember to strictly clear all outputs and activate all
-tabs by using `d2lbook activate`.
-
-```bash
-# Example
-d2lbook activate all chapter_preliminaries/ndarray.md`
-```
+Edit and run the PyTorch cells directly. Clear all outputs before saving the notebook.
 
 #### d2lbook build lib
 
-Note: Remember to mark a function which will be reused later by
-`#save` and in the end when all the above steps are completed
-just run the following in the root directory to copy all the
-saved functions/classes into `d2l/<framework_name>.py`
+Mark reusable functions and classes with `#@save`. Run the following
+from the root directory to regenerate `d2l/torch.py`:
 
 ```bash
 d2lbook build lib
 ```
 
 If the saved functions require some packages to be imported, you can add
-them to `chapter_preface/index.md` under the respective framework tab and
+them to a `#@save` import block in `chapter_preface/index.md` and
 run `d2lbook build lib`. Now the import will also be reflected in the d2l
 library after running and the saved functions can access the imported lib.
 
-NOTE: Ensure that the output/results are consistent after the change, across the frameworks, by multiple runs of the notebook locally.
+Run the notebook locally from a fresh kernel to verify your changes.
 
 
 Finally send in a PR, if all checks succeed, with a review of the PR from the authors, your contributions shall be merged. :)

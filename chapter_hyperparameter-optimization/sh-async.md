@@ -1,9 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(["pytorch"])
-#required_libs("syne-tune[gpsearchers]==0.3.2")
-```
-
 # Asynchronous Successive Halving
 
 :label:`sec_sh_async`
@@ -232,6 +226,4 @@ gains of asynchronous versus synchronous scheduling are usually much higher
 than the loss of the suboptimal decision making.
 
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12101)
-:end_tab:

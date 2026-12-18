@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select('mxnet', 'pytorch', 'tensorflow', 'jax')
-```
-
 # Self-Attention and Positional Encoding
 :label:`sec_self-attention-and-positional-encoding`
 
@@ -26,36 +21,12 @@ and elsewhere described as *intra-attention* model :cite:`Cheng.Dong.Lapata.2016
 In this section, we will discuss sequence encoding using self-attention,
 including using additional information for the sequence order.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-import math
-from mxnet import autograd, np, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import math
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import numpy as np
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-from jax import numpy as jnp
-import jax
 ```
 
 ## [**Self-Attention**]
@@ -78,57 +49,11 @@ with shape (batch size, number of time steps or sequence length in tokens, $d$).
 The output tensor has the same shape.
 
 ```{.python .input}
-%%tab pytorch
 num_hiddens, num_heads = 100, 5
 attention = d2l.MultiHeadAttention(num_hiddens, num_heads, 0.5)
 batch_size, num_queries, valid_lens = 2, 4, d2l.tensor([3, 2])
 X = d2l.ones((batch_size, num_queries, num_hiddens))
 d2l.check_shape(attention(X, X, X, valid_lens),
-                (batch_size, num_queries, num_hiddens))
-```
-
-```{.python .input}
-%%tab mxnet
-num_hiddens, num_heads = 100, 5
-attention = d2l.MultiHeadAttention(num_hiddens, num_heads, 0.5)
-attention.initialize()
-```
-
-```{.python .input}
-%%tab jax
-num_hiddens, num_heads = 100, 5
-attention = d2l.MultiHeadAttention(num_hiddens, num_heads, 0.5)
-```
-
-```{.python .input}
-%%tab tensorflow
-num_hiddens, num_heads = 100, 5
-attention = d2l.MultiHeadAttention(num_hiddens, num_hiddens, num_hiddens,
-                                   num_hiddens, num_heads, 0.5)
-```
-
-```{.python .input}
-%%tab mxnet
-batch_size, num_queries, valid_lens = 2, 4, d2l.tensor([3, 2])
-X = d2l.ones((batch_size, num_queries, num_hiddens))
-d2l.check_shape(attention(X, X, X, valid_lens),
-                (batch_size, num_queries, num_hiddens))
-```
-
-```{.python .input}
-%%tab tensorflow
-batch_size, num_queries, valid_lens = 2, 4, tf.constant([3, 2])
-X = tf.ones((batch_size, num_queries, num_hiddens))
-d2l.check_shape(attention(X, X, X, valid_lens, training=False),
-                (batch_size, num_queries, num_hiddens))
-```
-
-```{.python .input}
-%%tab jax
-batch_size, num_queries, valid_lens = 2, 4, d2l.tensor([3, 2])
-X = d2l.ones((batch_size, num_queries, num_hiddens))
-d2l.check_shape(attention.init_with_output(d2l.get_key(), X, X, X, valid_lens,
-                                           training=False)[0][0],
                 (batch_size, num_queries, num_hiddens))
 ```
 
@@ -156,8 +81,6 @@ within the sequence :cite:`Hochreiter.Bengio.Frasconi.ea.2001`.
 
 ![Comparing CNN (padding tokens are omitted), RNN, and self-attention architectures.](../img/cnn-rnn-self-attention.svg)
 :label:`fig_cnn-rnn-self-attention`
-
-
 
 Let's regard any text sequence as a "one-dimensional image". Similarly, one-dimensional CNNs can process local features such as $n$-grams in text.
 Given a sequence of length $n$,
@@ -209,10 +132,6 @@ and self-attention has the shortest maximum path length.
 However, the quadratic computational complexity with respect to the sequence length
 makes self-attention prohibitively slow for very long sequences.
 
-
-
-
-
 ## [**Positional Encoding**]
 :label:`subsec_positional-encoding`
 
@@ -259,27 +178,8 @@ design looks weird.
 Before we give explanations of this design,
 let's first implement it in the following `PositionalEncoding` class.
 
-```{.python .input}
-%%tab mxnet
-class PositionalEncoding(nn.Block):  #@save
-    """Positional encoding."""
-    def __init__(self, num_hiddens, dropout, max_len=1000):
-        super().__init__()
-        self.dropout = nn.Dropout(dropout)
-        # Create a long enough P
-        self.P = d2l.zeros((1, max_len, num_hiddens))
-        X = d2l.arange(max_len).reshape(-1, 1) / np.power(
-            10000, np.arange(0, num_hiddens, 2) / num_hiddens)
-        self.P[:, :, 0::2] = np.sin(X)
-        self.P[:, :, 1::2] = np.cos(X)
-
-    def forward(self, X):
-        X = X + self.P[:, :X.shape[1], :].as_in_ctx(X.ctx)
-        return self.dropout(X)
-```
 
 ```{.python .input}
-%%tab pytorch
 class PositionalEncoding(nn.Module):  #@save
     """Positional encoding."""
     def __init__(self, num_hiddens, dropout, max_len=1000):
@@ -298,51 +198,6 @@ class PositionalEncoding(nn.Module):  #@save
         return self.dropout(X)
 ```
 
-```{.python .input}
-%%tab tensorflow
-class PositionalEncoding(tf.keras.layers.Layer):  #@save
-    """Positional encoding."""
-    def __init__(self, num_hiddens, dropout, max_len=1000):
-        super().__init__()
-        self.dropout = tf.keras.layers.Dropout(dropout)
-        # Create a long enough P
-        self.P = np.zeros((1, max_len, num_hiddens))
-        X = np.arange(max_len, dtype=np.float32).reshape(
-            -1,1)/np.power(10000, np.arange(
-            0, num_hiddens, 2, dtype=np.float32) / num_hiddens)
-        self.P[:, :, 0::2] = np.sin(X)
-        self.P[:, :, 1::2] = np.cos(X)
-        
-    def call(self, X, **kwargs):
-        X = X + self.P[:, :X.shape[1], :]
-        return self.dropout(X, **kwargs)
-```
-
-```{.python .input}
-%%tab jax
-class PositionalEncoding(nn.Module):  #@save
-    """Positional encoding."""
-    num_hiddens: int
-    dropout: float
-    max_len: int = 1000
-
-    def setup(self):
-        # Create a long enough P
-        self.P = d2l.zeros((1, self.max_len, self.num_hiddens))
-        X = d2l.arange(self.max_len, dtype=jnp.float32).reshape(
-            -1, 1) / jnp.power(10000, jnp.arange(
-            0, self.num_hiddens, 2, dtype=jnp.float32) / self.num_hiddens)
-        self.P = self.P.at[:, :, 0::2].set(jnp.sin(X))
-        self.P = self.P.at[:, :, 1::2].set(jnp.cos(X))
-
-    @nn.compact
-    def __call__(self, X, training=False):
-        # Flax sow API is used to capture intermediate variables
-        self.sow('intermediates', 'P', self.P)
-        X = X + self.P[:, :X.shape[1], :]
-        return nn.Dropout(self.dropout)(X, deterministic=not training)
-```
-
 In the positional embedding matrix $\mathbf{P}$,
 [**rows correspond to positions within a sequence
 and columns represent different positional encoding dimensions**].
@@ -357,46 +212,12 @@ The offset between
 the $6^{\textrm{th}}$ and the $7^{\textrm{th}}$ (same for the $8^{\textrm{th}}$ and the $9^{\textrm{th}}$) columns
 is due to the alternation of sine and cosine functions.
 
-```{.python .input}
-%%tab mxnet
-encoding_dim, num_steps = 32, 60
-pos_encoding = PositionalEncoding(encoding_dim, 0)
-pos_encoding.initialize()
-X = pos_encoding(np.zeros((1, num_steps, encoding_dim)))
-P = pos_encoding.P[:, :X.shape[1], :]
-d2l.plot(d2l.arange(num_steps), P[0, :, 6:10].T, xlabel='Row (position)',
-         figsize=(6, 2.5), legend=["Col %d" % d for d in d2l.arange(6, 10)])
-```
 
 ```{.python .input}
-%%tab pytorch
 encoding_dim, num_steps = 32, 60
 pos_encoding = PositionalEncoding(encoding_dim, 0)
 X = pos_encoding(d2l.zeros((1, num_steps, encoding_dim)))
 P = pos_encoding.P[:, :X.shape[1], :]
-d2l.plot(d2l.arange(num_steps), P[0, :, 6:10].T, xlabel='Row (position)',
-         figsize=(6, 2.5), legend=["Col %d" % d for d in d2l.arange(6, 10)])
-```
-
-```{.python .input}
-%%tab tensorflow
-encoding_dim, num_steps = 32, 60
-pos_encoding = PositionalEncoding(encoding_dim, 0)
-X = pos_encoding(tf.zeros((1, num_steps, encoding_dim)), training=False)
-P = pos_encoding.P[:, :X.shape[1], :]
-d2l.plot(np.arange(num_steps), P[0, :, 6:10].T, xlabel='Row (position)',
-         figsize=(6, 2.5), legend=["Col %d" % d for d in np.arange(6, 10)])
-```
-
-```{.python .input}
-%%tab jax
-encoding_dim, num_steps = 32, 60
-pos_encoding = PositionalEncoding(encoding_dim, 0)
-params = pos_encoding.init(d2l.get_key(), d2l.zeros((1, num_steps, encoding_dim)))
-X, inter_vars = pos_encoding.apply(params, d2l.zeros((1, num_steps, encoding_dim)),
-                                   mutable='intermediates')
-P = inter_vars['intermediates']['P'][0]  # retrieve intermediate value P
-P = P[:, :X.shape[1], :]
 d2l.plot(d2l.arange(num_steps), P[0, :, 6:10].T, xlabel='Row (position)',
          figsize=(6, 2.5), legend=["Col %d" % d for d in d2l.arange(6, 10)])
 ```
@@ -411,7 +232,6 @@ and the third-lowest bit alternate on every number,
 every two numbers, and every four numbers, respectively.
 
 ```{.python .input}
-%%tab all
 for i in range(8):
     print(f'{i} in binary is {i:>03b}')
 ```
@@ -427,30 +247,9 @@ such continuous representations
 are more space-efficient
 than binary representations.
 
-```{.python .input}
-%%tab mxnet
-P = np.expand_dims(np.expand_dims(P[0, :, :], 0), 0)
-d2l.show_heatmaps(P, xlabel='Column (encoding dimension)',
-                  ylabel='Row (position)', figsize=(3.5, 4), cmap='Blues')
-```
 
 ```{.python .input}
-%%tab pytorch
 P = P[0, :, :].unsqueeze(0).unsqueeze(0)
-d2l.show_heatmaps(P, xlabel='Column (encoding dimension)',
-                  ylabel='Row (position)', figsize=(3.5, 4), cmap='Blues')
-```
-
-```{.python .input}
-%%tab tensorflow
-P = tf.expand_dims(tf.expand_dims(P[0, :, :], axis=0), axis=0)
-d2l.show_heatmaps(P, xlabel='Column (encoding dimension)',
-                  ylabel='Row (position)', figsize=(3.5, 4), cmap='Blues')
-```
-
-```{.python .input}
-%%tab jax
-P = jnp.expand_dims(jnp.expand_dims(P[0, :, :], axis=0), axis=0)
 d2l.show_heatmaps(P, xlabel='Column (encoding dimension)',
                   ylabel='Row (position)', figsize=(3.5, 4), cmap='Blues')
 ```
@@ -508,18 +307,5 @@ by adding positional encoding to the input representations.
 1. Can you design a learnable positional encoding method?
 1. Can we assign different learned embeddings according to different offsets between queries and keys that are compared in self-attention? Hint: you may refer to relative position embeddings :cite:`shaw2018self,huang2018music`.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/1651)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1652)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/3870)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18030)
-:end_tab:

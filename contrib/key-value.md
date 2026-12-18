@@ -1,111 +1,173 @@
 # Distributed Key-Value Store
 :label:`sec_key_value`
 
-KVStore is a place for data sharing. Think of it as a single object shared across different devices (GPUs and computers), where each device can push data in and pull data out.
+A key-value store lets workers share data. For example, each worker can
+*push* its gradients to a common key and *pull* the updated parameters.
+In a distributed system, the workers might run on different GPUs or
+computers. Here we implement the same operations locally with PyTorch
+tensors so we can observe each update without starting multiple processes.
 
 ## Initialization
-Let us consider a simple example: initializing a (int, NDArray) pair into the store, and then pulling the value out:
 
-```{.python .input  n=1}
-#@tab mxnet
-from mxnet import np, npx, kv
-npx.set_np()
+We will associate an integer key with a tensor, such as the following
+two-by-three matrix.
+
+```{.python .input}
+import torch
 ```
 
-```{.python .input  n=2}
-#@tab mxnet
-np.ones((2,3))
+```{.python .input}
+torch.ones((2, 3))
 ```
 
-```{.python .input  n=11}
-#@tab mxnet
-help(kv)
+Our store keeps a private copy of each initial tensor. A push combines
+contributions on the device of the stored tensor. A pull copies the result
+into one or more caller-provided tensors. A list of keys specifies a
+separate operation for each key, whereas a list of tensors for *one* key
+specifies the contributions or destinations of several workers.
+
+```{.python .input}
+class KVStore:
+    """A synchronous, in-process key-value store for tensors."""
+    def __init__(self):
+        self.values = {}
+        self.updater = None
+
+    def init(self, key, value):
+        """Initialize each key with an independent copy of its value."""
+        if isinstance(key, (list, tuple)):
+            for k, v in zip(key, value, strict=True):
+                self.init(k, v)
+        else:
+            self.values[key] = value.detach().clone()
+
+    def set_updater(self, updater):
+        """Register a function that updates the stored tensor in place."""
+        self.updater = updater
+
+    @torch.no_grad()
+    def push(self, key, value):
+        """Sum worker contributions before applying one update per key."""
+        if isinstance(key, (list, tuple)):
+            for k, v in zip(key, value, strict=True):
+                self.push(k, v)
+            return
+        stored = self.values[key]
+        inputs = value if isinstance(value, (list, tuple)) else [value]
+        total = torch.zeros_like(stored)
+        for x in inputs:
+            if x.shape != stored.shape:
+                raise ValueError('Each input must match the stored shape')
+            total.add_(x.to(stored))
+        if self.updater is None:
+            stored.copy_(total)
+        else:
+            self.updater(key, total, stored)
+
+    @torch.no_grad()
+    def pull(self, key, out):
+        """Copy a value to every destination, possibly on other devices."""
+        if isinstance(key, (list, tuple)):
+            for k, dest in zip(key, out, strict=True):
+                self.pull(k, dest)
+            return
+        outputs = out if isinstance(out, (list, tuple)) else [out]
+        for dest in outputs:
+            dest.copy_(self.values[key])
+
+help(KVStore)
 ```
 
-```{.python .input  n=3}
-#@tab mxnet
-kv = kv.create('local')  # Create a local kv store.
-shape = (2,3)
-kv.init(3, np.ones(shape) * 2)
-a = np.zeros(shape)
-kv.pull(3, out = a)
+Let's initialize key 3 with a tensor of twos and pull it into `a`.
+
+```{.python .input}
+kv = KVStore()
+shape = (2, 3)
+kv.init(3, torch.full(shape, 2.0))
+a = torch.zeros(shape)
+kv.pull(3, out=a)
 print(a)
 ```
 
 ## Push, Aggregate, and Update
 
-For any key that has been initialized, you can push a new value with the same shape to the key:
+By default, pushing a new tensor with the same shape replaces the value
+at the key.
 
-```{.python .input  n=4}
-#@tab mxnet
-kv.push(3, np.ones(shape)*8)
-kv.pull(3, out = a)  # Pull out the value
-print(a.asnumpy())
-```
-
-The data for pushing can be stored on any device. Furthermore, you can push multiple values into the same key, where KVStore will first sum all of these values and then push the aggregated value. Here we will just demonstrate pushing a list of values on CPU. Please note summation only happens if the value list is longer than one
-
-```{.python .input  n=5}
-#@tab mxnet
-devices = [npx.cpu(i) for i in range(4)]
-b = [np.ones(shape, ctx=device) for device in devices]
-kv.push(3, b)
-kv.pull(3, out = a)
-print(a)
-```
-
-For each push, KVStore combines the pushed value with the value stored using an updater. The default updater is ASSIGN. You can replace the default to control how data is merged:
-
-```{.python .input  n=6}
-#@tab mxnet
-def update(key, input, stored):
-    print(f'update on key: {key}')
-    stored += input * 2
-kv._set_updater(update)
+```{.python .input}
+kv.push(3, torch.full(shape, 8.0))
 kv.pull(3, out=a)
 print(a)
 ```
 
-```{.python .input  n=7}
-#@tab mxnet
-kv.push(3, np.ones(shape))
+Now four workers each push a tensor of ones in a single call. The store
+sums their contributions before replacing the stored value, so we get
+fours, not twelves. We simulate all four workers on the CPU; on a machine
+with GPUs, we could also include devices such as `torch.device('cuda:0')`.
+
+```{.python .input}
+devices = [torch.device('cpu')] * 4
+b = [torch.ones(shape, device=device) for device in devices]
+kv.push(3, b)
+kv.pull(3, out=a)
+print(a)
+```
+
+We can change how the store combines the incoming sum with its current
+value by registering an *updater*. Registering the function alone does
+not change the stored value.
+
+```{.python .input}
+def update(key, incoming, stored):
+    print(f'update on key: {key}')
+    stored.add_(incoming, alpha=2)
+
+kv.set_updater(update)
+kv.pull(3, out=a)
+print(a)
+```
+
+The next push adds twice the incoming value to the stored value, giving
+$4 + 2 \times 1 = 6$.
+
+```{.python .input}
+kv.push(3, torch.ones(shape))
 kv.pull(3, out=a)
 print(a)
 ```
 
 ## Pull
 
-You have already seen how to pull a single key-value pair. Similarly, to push, you can pull the value onto several devices with a single call:
+To distribute the updated value to all four workers, pass a list of
+destination tensors to `pull`.
 
-```{.python .input  n=8}
-#@tab mxnet
-b = [np.ones(shape, ctx=device) for device in devices]
-kv.pull(3, out = b)
+```{.python .input}
+b = [torch.zeros(shape, device=device) for device in devices]
+kv.pull(3, out=b)
 print(b[1])
 ```
 
-## Handle a List of Key-Value Pairs
+## Handling a List of Key-Value Pairs
 
-All operations introduced so far involve a single key. KVStore also provides an interface for a list of key-value pairs.
+For a single worker, we supply one tensor per key. Our updater is still
+active, so each value becomes $1 + 2 \times 1 = 3$.
 
-For a single device:
-
-```{.python .input  n=9}
-#@tab mxnet
+```{.python .input}
 keys = [5, 7, 9]
-kv.init(keys, [np.ones(shape)]*len(keys))
-kv.push(keys, [np.ones(shape)]*len(keys))
-b = [np.zeros(shape)]*len(keys)
-kv.pull(keys, out = b)
+kv.init(keys, [torch.ones(shape) for _ in keys])
+kv.push(keys, [torch.ones(shape) for _ in keys])
+b = [torch.zeros(shape) for _ in keys]
+kv.pull(keys, out=b)
 print(b[1])
 ```
 
-For multiple devices:
+For multiple workers, the outer list indexes keys and the inner lists
+index workers. Each key now receives four contributions, so the updated
+value is $3 + 2 \times 4 = 11$ on every worker.
 
-```{.python .input  n=10}
-#@tab mxnet
-b = [[np.ones(shape, ctx=device) for device in devices]] * len(keys)
+```{.python .input}
+b = [[torch.ones(shape, device=device) for device in devices] for _ in keys]
 kv.push(keys, b)
-kv.pull(keys, out = b)
+kv.pull(keys, out=b)
 print(b[1][1])
 ```

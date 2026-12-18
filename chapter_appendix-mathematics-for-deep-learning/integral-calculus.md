@@ -8,26 +8,8 @@ At the level of machine learning we discuss in this book, we will not need a dee
 ## Geometric Interpretation
 Suppose that we have a function $f(x)$.  For simplicity, let's assume that $f(x)$ is non-negative (never takes a value less than zero).  What we want to try and understand is: what is the area contained between $f(x)$ and the $x$-axis?
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from IPython import display
-from mpl_toolkits import mplot3d
-from mxnet import np, npx
-npx.set_np()
-
-x = np.arange(-2, 2, 0.01)
-f = np.exp(-x**2)
-
-d2l.set_figsize()
-d2l.plt.plot(x, f, color='black')
-d2l.plt.fill_between(x.tolist(), f.tolist())
-d2l.plt.show()
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 from IPython import display
@@ -43,38 +25,11 @@ d2l.plt.fill_between(x.tolist(), f.tolist())
 d2l.plt.show()
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-from IPython import display
-from mpl_toolkits import mplot3d
-import tensorflow as tf
-
-x = tf.range(-2, 2, 0.01)
-f = tf.exp(-x**2)
-
-d2l.set_figsize()
-d2l.plt.plot(x, f, color='black')
-d2l.plt.fill_between(x.numpy(), f.numpy())
-d2l.plt.show()
-```
 
 In most cases, this area will be infinite or undefined (consider the area under $f(x) = x^{2}$), so people will often talk about the area between a pair of ends, say $a$ and $b$.
 
-```{.python .input}
-#@tab mxnet
-x = np.arange(-2, 2, 0.01)
-f = np.exp(-x**2)
-
-d2l.set_figsize()
-d2l.plt.plot(x, f, color='black')
-d2l.plt.fill_between(x.tolist()[50:250], f.tolist()[50:250])
-d2l.plt.show()
-```
 
 ```{.python .input}
-#@tab pytorch
 x = torch.arange(-2, 2, 0.01)
 f = torch.exp(-x**2)
 
@@ -84,16 +39,6 @@ d2l.plt.fill_between(x.tolist()[50:250], f.tolist()[50:250])
 d2l.plt.show()
 ```
 
-```{.python .input}
-#@tab tensorflow
-x = tf.range(-2, 2, 0.01)
-f = tf.exp(-x**2)
-
-d2l.set_figsize()
-d2l.plt.plot(x, f, color='black')
-d2l.plt.fill_between(x.numpy()[50:250], f.numpy()[50:250])
-d2l.plt.show()
-```
 
 We will denote this area by the integral symbol below:
 
@@ -109,29 +54,8 @@ $$
 
 There is a traditional way to try and understand how we might try to approximate such integrals: we can imagine taking the region in-between $a$ and $b$ and chopping it into $N$ vertical slices.  If $N$ is large, we can approximate the area of each slice by a rectangle, and then add up the areas to get the total area under the curve.  Let's take a look at an example doing this in code.  We will see how to get the true value in a later section.
 
-```{.python .input}
-#@tab mxnet
-epsilon = 0.05
-a = 0
-b = 2
-
-x = np.arange(a, b, epsilon)
-f = x / (1 + x**2)
-
-approx = np.sum(epsilon*f)
-true = np.log(2) / 2
-
-d2l.set_figsize()
-d2l.plt.bar(x.asnumpy(), f.asnumpy(), width=epsilon, align='edge')
-d2l.plt.plot(x, f, color='black')
-d2l.plt.ylim([0, 1])
-d2l.plt.show()
-
-f'approximation: {approx}, truth: {true}'
-```
 
 ```{.python .input}
-#@tab pytorch
 epsilon = 0.05
 a = 0
 b = 2
@@ -151,26 +75,6 @@ d2l.plt.show()
 f'approximation: {approx}, truth: {true}'
 ```
 
-```{.python .input}
-#@tab tensorflow
-epsilon = 0.05
-a = 0
-b = 2
-
-x = tf.range(a, b, epsilon)
-f = x / (1 + x**2)
-
-approx = tf.reduce_sum(epsilon*f)
-true = tf.math.log(tf.constant([5.])) / 2
-
-d2l.set_figsize()
-d2l.plt.bar(x, f, width=epsilon, align='edge')
-d2l.plt.plot(x, f, color='black')
-d2l.plt.ylim([0, 1])
-d2l.plt.show()
-
-f'approximation: {approx}, truth: {true}'
-```
 
 The issue is that while it can be done numerically, we can do this approach analytically for only the simplest functions like
 
@@ -347,29 +251,8 @@ If this discussion sounds familiar, it is!  In :numref:`sec_geometry-linear-alge
 ## Multiple Integrals
 In some cases, we will need to work in higher dimensions.  For instance, suppose that we have a function of two variables, like $f(x, y)$ and we want to know the volume under $f$ when $x$ ranges over $[a, b]$ and $y$ ranges over $[c, d]$.
 
-```{.python .input}
-#@tab mxnet
-# Construct grid and compute function
-x, y = np.meshgrid(np.linspace(-2, 2, 101), np.linspace(-2, 2, 101),
-                   indexing='ij')
-z = np.exp(- x**2 - y**2)
-
-# Plot function
-ax = d2l.plt.figure().add_subplot(111, projection='3d')
-ax.plot_wireframe(x.asnumpy(), y.asnumpy(), z.asnumpy())
-d2l.plt.xlabel('x')
-d2l.plt.ylabel('y')
-d2l.plt.xticks([-2, -1, 0, 1, 2])
-d2l.plt.yticks([-2, -1, 0, 1, 2])
-d2l.set_figsize()
-ax.set_xlim(-2, 2)
-ax.set_ylim(-2, 2)
-ax.set_zlim(0, 1)
-ax.dist = 12
-```
 
 ```{.python .input}
-#@tab pytorch
 # Construct grid and compute function
 x, y = torch.meshgrid(torch.linspace(-2, 2, 101), torch.linspace(-2, 2, 101))
 z = torch.exp(- x**2 - y**2)
@@ -388,25 +271,6 @@ ax.set_zlim(0, 1)
 ax.dist = 12
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Construct grid and compute function
-x, y = tf.meshgrid(tf.linspace(-2., 2., 101), tf.linspace(-2., 2., 101))
-z = tf.exp(- x**2 - y**2)
-
-# Plot function
-ax = d2l.plt.figure().add_subplot(111, projection='3d')
-ax.plot_wireframe(x, y, z)
-d2l.plt.xlabel('x')
-d2l.plt.ylabel('y')
-d2l.plt.xticks([-2, -1, 0, 1, 2])
-d2l.plt.yticks([-2, -1, 0, 1, 2])
-d2l.set_figsize()
-ax.set_xlim(-2, 2)
-ax.set_ylim(-2, 2)
-ax.set_zlim(0, 1)
-ax.dist = 12
-```
 
 We write this as
 
@@ -537,15 +401,5 @@ We will meet this integral again when we study continuous random variables in :n
 3. What is $\int_{[0,1]^2} xy \;dx\;dy$?
 4. Use the change of variables formula to compute $\int_0^2\int_0^1xy(x^2-y^2)/(x^2+y^2)^3\;dy\;dx$ and $\int_0^1\int_0^2f(x, y) = xy(x^2-y^2)/(x^2+y^2)^3\;dx\;dy$ to see they are different.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/414)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1092)
-:end_tab:
-
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1093)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(["pytorch"])
-```
-
 # What Is Hyperparameter Optimization?
 :label:`sec_what_is_hpo`
 
@@ -68,7 +63,6 @@ MNIST dataset. While other hyperparameters like batch size or number of epochs
 are also worth tuning, we focus on learning rate alone for simplicity.
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import numpy as np
 import torch
@@ -113,7 +107,6 @@ objective function.
 We begin with a method for computing the validation error of a model.
 
 ```{.python .input  n=8}
-%%tab pytorch
 class HPOTrainer(d2l.Trainer):  #@save
     def validation_error(self):
         self.model.eval()
@@ -133,7 +126,6 @@ We optimize validation error with respect to the hyperparameter configuration
 model for `max_epochs` epochs, then compute and return its validation error:
 
 ```{.python .input  n=5}
-%%tab pytorch
 def hpo_objective_softmax_classification(config, max_epochs=8):
     learning_rate = config["learning_rate"]
     trainer = d2l.HPOTrainer(max_epochs=max_epochs)
@@ -181,8 +173,6 @@ ranges.
 | activation function | categorical | $\{\textrm{tanh}, \textrm{relu}\}$ |     -     |
 | number of units     | integer     |          $[32, 1024]$          |    yes    |
 | number of layers    | integer     |            $[1, 6]$            |    no     |
-
-
 
 In general, the structure of the configuration space $\mathcal{X}$ can be complex
 and it can be quite different from $\mathbb{R}^d$. In practice, some
@@ -276,6 +266,4 @@ depends on a small subset of the hyperparameters.
     1. We stated above that random search can be much more efficient than grid search for HPO on a sizable number of hyperparameters, if the criterion most strongly depends on a small subset of the hyperparameters. Why is this? Hint: Read :cite:`bergstra2011algorithms`.
 
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12090)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['pytorch'])
-```
-
 # Gaussian Process Priors
 
 Understanding Gaussian processes (GPs) is important for reasoning about model construction and generalization, and for achieving state-of-the-art performance in a variety of applications, including active learning, and hyperparameter tuning in deep learning. GPs are everywhere, and it is in our interests to know what they are and how we can use them.
@@ -170,6 +165,4 @@ Gaussian processes are a relatively general model class, containing many example
 
 5. Suppose we form $u(x) = f(x)g(x)$, where $f(x) \sim \mathcal{GP}(m_1,k_1)$ and $g(x) \sim \mathcal{GP}(m_2,k_2)$. Is $u(x)$ a Gaussian process, and if so, what is its mean and covariance function?
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12116)
-:end_tab:

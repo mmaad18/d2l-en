@@ -94,42 +94,11 @@ our goal is to estimate the probability mass function
 that tells us how likely we are to see any given sequence,
 i.e., $p(\mathbf{x}_1, \ldots, \mathbf{x}_T)$.
 
-```{.python .input  n=6}
-%load_ext d2lbook.tab
-tab.interact_select('mxnet', 'pytorch', 'tensorflow', 'jax')
-```
-
-```{.python .input  n=7}
-%%tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import autograd, np, npx, gluon, init
-from mxnet.gluon import nn
-npx.set_np()
-```
-
 ```{.python .input  n=8}
-%%tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input  n=9}
-%%tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input  n=9}
-%%tab jax
-%matplotlib inline
-from d2l import jax as d2l
-import jax
-from jax import numpy as jnp
-import numpy as np
 ```
 
 ## Autoregressive Models
@@ -234,8 +203,6 @@ the dynamics according to which each subsequent
 observation is generated given the previous observations do not.
 Statisticians call dynamics that do not change *stationary*.
 
-
-
 ## Sequence Models
 
 Sometimes, especially when working with language,
@@ -274,8 +241,6 @@ then the autoregressive model must be a probabilistic classifier,
 outputting a full probability distribution
 over the vocabulary for whatever word will come next,
 given the leftwards context.
-
-
 
 ### Markov Models
 :label:`subsec_markov-models`
@@ -401,23 +366,14 @@ From this sequence we extract training examples,
 each consisting of features and a label.
 
 ```{.python .input  n=10}
-%%tab all
 class Data(d2l.DataModule):
     def __init__(self, batch_size=16, T=1000, num_train=600, tau=4):
         self.save_hyperparameters()
         self.time = d2l.arange(1, T + 1, dtype=d2l.float32)
-        if tab.selected('mxnet', 'pytorch'):
-            self.x = d2l.sin(0.01 * self.time) + d2l.randn(T) * 0.2
-        if tab.selected('tensorflow'):
-            self.x = d2l.sin(0.01 * self.time) + d2l.normal([T]) * 0.2
-        if tab.selected('jax'):
-            key = d2l.get_key()
-            self.x = d2l.sin(0.01 * self.time) + jax.random.normal(key,
-                                                                   [T]) * 0.2
+        self.x = d2l.sin(0.01 * self.time) + d2l.randn(T) * 0.2
 ```
 
 ```{.python .input}
-%%tab all
 data = Data()
 d2l.plot(data.time, data.x, 'time', 'x', xlim=[1, 1000], figsize=(6, 3))
 ```
@@ -439,7 +395,6 @@ We (**create a data iterator on the first 600 examples**),
 covering a period of the sin function.
 
 ```{.python .input}
-%%tab all
 @d2l.add_to_class(Data)
 def get_dataloader(self, train):
     features = [self.x[i : self.T-self.tau+i] for i in range(self.tau)]
@@ -452,7 +407,6 @@ def get_dataloader(self, train):
 In this example our model will be a standard linear regression.
 
 ```{.python .input}
-%%tab all
 model = d2l.LinearRegression(lr=0.01)
 trainer = d2l.Trainer(max_epochs=5)
 trainer.fit(model, data)
@@ -464,18 +418,11 @@ trainer.fit(model, data)
 how well it performs at one-step-ahead prediction**].
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 onestep_preds = d2l.numpy(model(data.features))
 d2l.plot(data.time[data.tau:], [data.labels, onestep_preds], 'time', 'x',
          legend=['labels', '1-step preds'], figsize=(6, 3))
 ```
 
-```{.python .input}
-%%tab jax
-onestep_preds = model.apply({'params': trainer.state.params}, data.features)
-d2l.plot(data.time[data.tau:], [data.labels, onestep_preds], 'time', 'x',
-         legend=['labels', '1-step preds'], figsize=(6, 3))
-```
 
 These predictions look good,
 even near the end at $t=1000$.
@@ -513,7 +460,6 @@ to make multistep-ahead predictions.
 Let's see how well this goes.
 
 ```{.python .input}
-%%tab mxnet, pytorch
 multistep_preds = d2l.zeros(data.T)
 multistep_preds[:] = data.x
 for i in range(data.num_train + data.tau, data.T):
@@ -523,26 +469,6 @@ multistep_preds = d2l.numpy(multistep_preds)
 ```
 
 ```{.python .input}
-%%tab tensorflow
-multistep_preds = tf.Variable(d2l.zeros(data.T))
-multistep_preds[:].assign(data.x)
-for i in range(data.num_train + data.tau, data.T):
-    multistep_preds[i].assign(d2l.reshape(model(
-        d2l.reshape(multistep_preds[i-data.tau : i], (1, -1))), ()))
-```
-
-```{.python .input}
-%%tab jax
-multistep_preds = d2l.zeros(data.T)
-multistep_preds = multistep_preds.at[:].set(data.x)
-for i in range(data.num_train + data.tau, data.T):
-    pred = model.apply({'params': trainer.state.params},
-                       d2l.reshape(multistep_preds[i-data.tau : i], (1, -1)))
-    multistep_preds = multistep_preds.at[i].set(pred.item())
-```
-
-```{.python .input}
-%%tab all
 d2l.plot([data.time[data.tau:], data.time[data.num_train+data.tau:]],
          [onestep_preds, multistep_preds[data.num_train+data.tau:]], 'time',
          'x', legend=['1-step preds', 'multistep preds'], figsize=(6, 3))
@@ -574,7 +500,6 @@ Let's [**take a closer look at the difficulties in $k$-step-ahead predictions**]
 by computing predictions on the entire sequence for $k = 1, 4, 16, 64$.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 def k_step_pred(k):
     features = []
     for i in range(data.tau):
@@ -586,22 +511,8 @@ def k_step_pred(k):
     return features[data.tau:]
 ```
 
-```{.python .input}
-%%tab jax
-def k_step_pred(k):
-    features = []
-    for i in range(data.tau):
-        features.append(data.x[i : i+data.T-data.tau-k+1])
-    # The (i+tau)-th element stores the (i+1)-step-ahead predictions
-    for i in range(k):
-        preds = model.apply({'params': trainer.state.params},
-                            d2l.stack(features[i : i+data.tau], 1))
-        features.append(d2l.reshape(preds, -1))
-    return features[data.tau:]
-```
 
 ```{.python .input}
-%%tab all
 steps = (1, 4, 16, 64)
 preds = k_step_pred(steps[-1])
 d2l.plot(data.time[data.tau+steps[-1]-1:],
@@ -649,18 +560,5 @@ often dramatically.
 1. Give an example for when a latent autoregressive model
    might be needed to capture the dynamic of the data.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/113)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/114)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1048)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18010)
-:end_tab:

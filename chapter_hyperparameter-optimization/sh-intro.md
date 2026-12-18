@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(["pytorch"])
-```
-
 # Multi-Fidelity Hyperparameter Optimization
 :label:`sec_mf_hpo`
 
@@ -41,7 +36,6 @@ epochs for training the neural network, but it could also be the training
 subset size or the number of cross-validation folds.
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import numpy as np
 from scipy import stats
@@ -119,7 +113,6 @@ is empty, we start the entire process again with a new, randomly sampled set
 of configurations.
 
 ```{.python .input  n=12}
-%%tab pytorch
 @d2l.add_to_class(SuccessiveHalvingScheduler)  #@save
 def suggest(self):
     if len(self.queue) == 0:
@@ -140,7 +133,6 @@ If so, we sort all configurations and push the top $\frac{1}{\eta}$
 configurations into the queue.
 
 ```{.python .input  n=4}
-%%tab pytorch
 @d2l.add_to_class(SuccessiveHalvingScheduler)  #@save
 def update(self, config: dict, error: float, info=None):
     ri = int(config["max_epochs"])  # Rung r_i
@@ -175,8 +167,6 @@ Configurations are sorted based on their observed performance on the current
 rung.
 
 ```{.python .input  n=4}
-%%tab pytorch
-
 @d2l.add_to_class(SuccessiveHalvingScheduler)  #@save
 def get_top_n_configurations(self, rung_level, n):
     rung = self.observed_error_at_rungs[rung_level]
@@ -266,6 +256,4 @@ We implemented and evaluated successive halving, a simple yet efficient
 multi-fidelity HPO algorithm.
 
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12094)
-:end_tab:

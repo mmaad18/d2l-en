@@ -50,17 +50,9 @@ In :numref:`fig_sagemaker-create-2`, we choose `ml.p3.2xlarge`: with one Tesla V
 :width:`400px`
 :label:`fig_sagemaker-create-2`
 
-:begin_tab:`mxnet`
-The entire book in the ipynb format for running with SageMaker is available at https://github.com/d2l-ai/d2l-en-sagemaker. We can specify this GitHub repository URL (:numref:`fig_sagemaker-create-3`) to allow SageMaker to clone it when creating the instance.
-:end_tab:
 
-:begin_tab:`pytorch`
 The entire book in the ipynb format for running with SageMaker is available at https://github.com/d2l-ai/d2l-pytorch-sagemaker. We can specify this GitHub repository URL (:numref:`fig_sagemaker-create-3`) to allow SageMaker to clone it when creating the instance.
-:end_tab:
 
-:begin_tab:`tensorflow`
-The entire book in the ipynb format for running with SageMaker is available at https://github.com/d2l-ai/d2l-tensorflow-sagemaker. We can specify this GitHub repository URL (:numref:`fig_sagemaker-create-3`) to allow SageMaker to clone it when creating the instance.
-:end_tab:
 
 ![Specify the GitHub repository.](../img/sagemaker-create-3.png)
 :width:`400px`
@@ -91,28 +83,11 @@ being charged further (:numref:`fig_sagemaker-stop`).
 
 ## Updating Notebooks
 
-:begin_tab:`mxnet`
-Notebooks of this open-source book will be regularly updated in the [d2l-ai/d2l-en-sagemaker](https://github.com/d2l-ai/d2l-en-sagemaker) repository
-on GitHub.
-To update to the latest version,
-you may open a terminal on the SageMaker instance (:numref:`fig_sagemaker-terminal`).
-:end_tab:
 
-:begin_tab:`pytorch`
 Notebooks of this open-source book will be regularly updated in the [d2l-ai/d2l-pytorch-sagemaker](https://github.com/d2l-ai/d2l-pytorch-sagemaker) repository
 on GitHub.
 To update to the latest version,
 you may open a terminal on the SageMaker instance (:numref:`fig_sagemaker-terminal`).
-:end_tab:
-
-
-:begin_tab:`tensorflow`
-Notebooks of this open-source book will be regularly updated in the [d2l-ai/d2l-tensorflow-sagemaker](https://github.com/d2l-ai/d2l-tensorflow-sagemaker) repository
-on GitHub.
-To update to the latest version,
-you may open a terminal on the SageMaker instance (:numref:`fig_sagemaker-terminal`).
-:end_tab:
-
 
 ![Open a terminal on the SageMaker instance.](../img/sagemaker-terminal.png)
 :width:`300px`
@@ -122,18 +97,6 @@ You may wish to commit your local changes before pulling updates from the remote
 Otherwise, simply discard all your local changes
 with the following commands in the terminal:
 
-:begin_tab:`mxnet`
-
-```bash
-cd SageMaker/d2l-en-sagemaker/
-git reset --hard
-git pull
-```
-
-
-:end_tab:
-
-:begin_tab:`pytorch`
 
 ```bash
 cd SageMaker/d2l-pytorch-sagemaker/
@@ -141,19 +104,6 @@ git reset --hard
 git pull
 ```
 
-
-:end_tab:
-
-:begin_tab:`tensorflow`
-
-```bash
-cd SageMaker/d2l-tensorflow-sagemaker/
-git reset --hard
-git pull
-```
-
-
-:end_tab:
 
 ## Summary
 

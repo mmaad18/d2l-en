@@ -94,7 +94,7 @@ can modify notebooks in the md format directly in Jupyter.
 First, install the notedown plugin, run the Jupyter Notebook, and load the plugin:
 
 ```
-pip install d2l-notedown  # You may need to uninstall the original notedown.
+pip install "notebook<7" d2l-notedown  # Requires the classic Notebook interface.
 jupyter notebook --NotebookApp.contents_manager_class='notedown.NotedownContentsManager'
 ```
 

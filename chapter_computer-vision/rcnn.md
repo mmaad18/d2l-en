@@ -16,8 +16,6 @@ the R-CNN and its series of improvements: the fast R-CNN
 Due to limited space, we will only
 focus on the design of these models.
 
-
-
 ## R-CNNs
 
 
@@ -132,18 +130,8 @@ and 10.
 
 Below we demonstrate the computation of the region of interest pooling layer. Suppose that the height and width of the CNN-extracted features `X` are both 4, and there is only a single channel.
 
-```{.python .input}
-#@tab mxnet
-from mxnet import np, npx
-
-npx.set_np()
-
-X = np.arange(16).reshape(1, 1, 4, 4)
-X
-```
 
 ```{.python .input}
-#@tab pytorch
 import torch
 import torchvision
 
@@ -157,13 +145,8 @@ Each region proposal
 is expressed as five elements:
 its object class followed by the $(x, y)$-coordinates of its upper-left and lower-right corners.
 
-```{.python .input}
-#@tab mxnet
-rois = np.array([[0, 0, 0, 20, 20], [0, 0, 10, 30, 30]])
-```
 
 ```{.python .input}
-#@tab pytorch
 rois = torch.Tensor([[0, 0, 0, 20, 20], [0, 0, 10, 30, 30]])
 ```
 
@@ -176,13 +159,8 @@ each region of interest is divided
 into a grid of sub-windows to
 further extract features of the same shape $2\times 2$.
 
-```{.python .input}
-#@tab mxnet
-npx.roi_pooling(X, rois, pooled_size=(2, 2), spatial_scale=0.1)
-```
 
 ```{.python .input}
-#@tab pytorch
 torchvision.ops.roi_pool(X, rois, output_size=(2, 2), spatial_scale=0.1)
 ```
 
@@ -196,8 +174,6 @@ To reduce region proposals
 without loss of accuracy,
 the *faster R-CNN*
 proposes to replace selective search with a *region proposal network* :cite:`Ren.He.Girshick.ea.2015`.
-
-
 
 ![The faster R-CNN model.](../img/faster-rcnn.svg)
 :label:`fig_faster_r-cnn`
@@ -217,8 +193,6 @@ works in the following steps:
 1. Using the length-$c$ feature vector at the center of each anchor box, predict the binary class (background or objects) and bounding box for this anchor box.
 1. Consider those predicted bounding boxes whose  predicted classes are objects. Remove overlapped results using non-maximum suppression. The remaining  predicted bounding boxes for objects are the region proposals required by the region of interest pooling layer.
 
-
-
 It is worth noting that,
 as part of the faster R-CNN model,
 the region
@@ -236,9 +210,6 @@ how to generate high-quality region proposals,
 so as to stay accurate in object detection
 with a reduced number of region proposals
 that are learned from data.
-
-
-
 
 ## Mask R-CNN
 
@@ -274,9 +245,6 @@ More details on using a fully convolutional network to predict pixel-level seman
 will be provided
 in subsequent sections of this chapter.
 
-
-
-
 ## Summary
 
 
@@ -291,10 +259,5 @@ in subsequent sections of this chapter.
 1. Can we frame object detection as a single regression problem, such as predicting bounding boxes and class probabilities? You may refer to the design of the YOLO model :cite:`Redmon.Divvala.Girshick.ea.2016`.
 1. Compare single shot multibox detection with the methods introduced in this section. What are their major differences? You may refer to Figure 2 of :citet:`Zhao.Zheng.Xu.ea.2019`.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/374)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1409)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select('mxnet', 'pytorch', 'tensorflow')
-```
-
 # Queries, Keys, and Values
 :label:`sec_queries-keys-values`
 
@@ -45,29 +40,10 @@ where weights are derived according to the compatibility between a query $\mathb
 
 What is quite remarkable is that the actual "code" for executing on the set of keys and values, namely the query, can be quite concise, even though the space to operate on is significant. This is a desirable property for a network layer as it does not require too many parameters to learn. Just as convenient is the fact that attention can operate on arbitrarily large databases without the need to change the way the attention pooling operation is performed.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-npx.set_np()
-```
 
 ```{.python .input  n=2}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from jax import numpy as jnp
 ```
 
 ## Visualization
@@ -77,7 +53,6 @@ One of the benefits of the attention mechanism is that it can be quite intuitive
 We thus define the `show_heatmaps` function. Note that it does not take a matrix (of attention weights) as its input but rather a tensor with four axes, allowing for an array of different queries and weights. Consequently the input `matrices` has the shape (number of rows for display, number of columns for display, number of queries, number of keys). This will come in handy later on when we want to visualize the workings that are to design Transformers.
 
 ```{.python .input  n=17}
-%%tab all
 #@save
 def show_heatmaps(matrices, xlabel, ylabel, titles=None, figsize=(2.5, 2.5),
                   cmap='Reds'):
@@ -88,10 +63,7 @@ def show_heatmaps(matrices, xlabel, ylabel, titles=None, figsize=(2.5, 2.5),
                                  sharex=True, sharey=True, squeeze=False)
     for i, (row_axes, row_matrices) in enumerate(zip(axes, matrices)):
         for j, (ax, matrix) in enumerate(zip(row_axes, row_matrices)):
-            if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-                pcm = ax.imshow(d2l.numpy(matrix), cmap=cmap)
-            if tab.selected('jax'):
-                pcm = ax.imshow(matrix, cmap=cmap)
+            pcm = ax.imshow(d2l.numpy(matrix), cmap=cmap)
             if i == num_rows - 1:
                 ax.set_xlabel(xlabel)
             if j == 0:
@@ -105,7 +77,6 @@ As a quick sanity check let's visualize the identity matrix, representing a case
 where the attention weight is $1$ only when the query and the key are the same.
 
 ```{.python .input  n=20}
-%%tab all
 attention_weights = d2l.reshape(d2l.eye(10), (1, 1, 10, 10))
 show_heatmaps(attention_weights, xlabel='Keys', ylabel='Queries')
 ```
@@ -125,18 +96,5 @@ by which a neural network can select elements from a set and to construct an ass
 1. Design a differentiable search engine using the attention mechanism. 
 1. Review the design of the Squeeze and Excitation Networks :cite:`Hu.Shen.Sun.2018` and interpret them through the lens of the attention mechanism. 
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/1596)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1592)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1710)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18024)
-:end_tab:

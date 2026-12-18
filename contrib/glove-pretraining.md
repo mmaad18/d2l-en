@@ -1,318 +1,222 @@
 # Pretraining GloVe
-:label:`sec_GloVe_gluon`
+:label:`sec_glove_pretraining`
 
-In this section, we will train a
-GloVe model defined in
-:numref:`sec_glove`.
+In this section, we train the GloVe model introduced in :numref:`sec_glove`
+on the Penn Treebank (PTB) dataset.
 
-First, import the
-packages and
-modules required for the experiment.
-
-```{.python .input  n=1}
-#@tab mxnet
+```{.python .input}
 from collections import defaultdict
-from d2l import mxnet as d2l
-from mxnet import autograd, gluon, init, np, npx, cpu
-from mxnet.gluon import nn
-import random
-
-npx.set_np()
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.utils.data import DataLoader
+from d2l import torch as d2l
 ```
 
-## Preprocessing Dataset
-We will train GloVe model on PTB dataset.
+## Preprocessing the Dataset
 
-First, we
-read the PTB dataset, build a vocabulary with words and map each token into an
-index to construct the corpus.
+First, we read the PTB dataset, build a vocabulary, and map each token to
+its index in the vocabulary.
 
-```{.python .input  n=2}
-#@tab mxnet
+```{.python .input}
 sentences = d2l.read_ptb()
 vocab = d2l.Vocab(sentences, min_freq=10)
 corpus = [vocab[line] for line in sentences]
 ```
 
-### Construct Cooccurrence Counts
-Let the word-word cooccurrence counts be
-denoted by $X$, whose entries $x_{ij}$ tabulate the number of times word $j$
-occurs in the context of word $i$.
+### Constructing Cooccurrence Counts
 
-Next, we define following function to
-extracts all the central target words and their context words. It use a
-decreasing weighting function, so that word pairs that are $d$ words apart
-contribute $1/d$ to the total count. This is one way to account for the fact
-that very distant word pairs are expected to contain less relevant information
-about the words’ relationship to one another.
+Let $x_{ij}$ be the number of times word $j$ occurs in the context of
+word $i$. Distant words tend to tell us less about each other than nearby
+words, so we weight each occurrence by $1/d$, where $d$ is the distance
+between the two words.
 
-```{.python .input  n=3}
-#@tab mxnet
-def get_coocurrence_counts(corpus, window_size):
-    centers, contexts = [], []
-    cooccurence_counts = defaultdict(float)
+Rather than allocate a square matrix with one row and column per word,
+we store only pairs that occur together. We scan the words to the right
+of each position and update both directions of each pair.
+
+```{.python .input}
+def get_cooccurrence_counts(corpus, window_size):
+    counts = defaultdict(float)
     for line in corpus:
-        # Each sentence needs at least 2 words to form a
-        # "central target word - context word" pair
-        if len(line) < 2:
-            continue
-        centers += line
-        for i in range(len(line)):  # Context window centered at i
-            left_indices = list(range(max(0, i - window_size), i))
-            right_indices = list(range(i + 1,
-                                       min(len(line), i + 1 + window_size)))
-            left_context = [line[idx] for idx in left_indices]
-            right_context = [line[idx] for idx in right_indices]
-            for distance, word in enumerate(left_context[::-1]):
-                cooccurence_counts[line[i], word] += 1 / (distance + 1)
-            for distance, word in enumerate(right_context):
-                cooccurence_counts[line[i], word] += 1 / (distance + 1)
-    cooccurence_counts = [(word[0], word[1], count)
-                          for word, count in cooccurence_counts.items()]
-    return cooccurence_counts
+        for i, center in enumerate(line):
+            for j in range(i + 1, min(i + window_size + 1, len(line))):
+                context = line[j]
+                counts[center, context] += 1 / (j - i)
+                counts[context, center] += 1 / (j - i)
+    return [(i, j, count) for (i, j), count in counts.items()]
 ```
 
-We create an artificial dataset containing two sentences of 5 and 2 words,
-respectively. Assume the maximum context window is 4. Then, we print the
-cooccurrence counts of all the central target words and context words.
+Consider two sentences of 5 and 2 words, respectively, and a context
+window of 4. Notice that words 0 and 4 contribute only $1/4$ to each
+other's counts. Words 4 and 5 never occur in the same sentence.
 
-```{.python .input  n=4}
-#@tab mxnet
+```{.python .input}
 tiny_dataset = [list(range(5)), list(range(5, 7))]
 print('dataset', tiny_dataset)
-for center, context, coocurrence in get_coocurrence_counts(tiny_dataset, 4):
-        print('center: %s, context: %s, coocurrence: %.2f' %
-          (center, context, coocurrence))
+for center, context, count in get_cooccurrence_counts(tiny_dataset, 4):
+    print(f'center: {center}, context: {context}, cooccurrence: {count:.2f}')
 ```
 
-We set the maximum context window size to 5. The following extracts all the
-central target words and their context words in the dataset, and calculate their
-cooccurrence counts
+How many distinct center–context pairs do we observe in PTB with a
+window of 5?
 
-```{.python .input  n=5}
-#@tab mxnet
-coocurrence_matrix = get_coocurrence_counts(corpus, 5)
-'# center-context pairs: %d' % len(coocurrence_matrix)
+```{.python .input}
+print('# center-context pairs:', len(get_cooccurrence_counts(corpus, 5)))
 ```
 
-### Putting All Things Together
+### Loading Minibatches
 
-Last, We define the load_data_ptb_glove
-function that read the PTB dataset and return the data loader.
+For training, we include words that occur at least five times and widen
+the window to 10. Each example contains a center index, a context index,
+and their weighted cooccurrence count.
 
-```{.python .input  n=16}
-#@tab mxnet
+```{.python .input}
 def load_data_ptb_glove(batch_size, window_size):
-    num_workers = d2l.get_dataloader_workers()
     sentences = d2l.read_ptb()
     vocab = d2l.Vocab(sentences, min_freq=5)
     corpus = [vocab[line] for line in sentences]
-    coocurrence_matrix = get_coocurrence_counts(corpus, window_size)
-    dataset = gluon.data.ArrayDataset(coocurrence_matrix)
-    data_iter = gluon.data.DataLoader(dataset, batch_size, shuffle=True,
-                                      num_workers=num_workers)
-    return data_iter, vocab
+    pairs = get_cooccurrence_counts(corpus, window_size)
+    return DataLoader(pairs, batch_size, shuffle=True), vocab
 
 batch_size, window_size = 1024, 10
 data_iter, vocab = load_data_ptb_glove(batch_size, window_size)
 ```
 
-Let’s print the first minibatch of the data iterator.
+Let's inspect the first minibatch.
 
-```{.python .input  n=17}
-#@tab mxnet
-names = ['center', 'context', 'Cooccurence']
-for batch in data_iter:
-    for name, data in zip(names, batch):
-        print(name, 'shape:', data.shape)
-    break
+```{.python .input}
+names = ['center', 'context', 'cooccurrence']
+for name, data in zip(names, next(iter(data_iter))):
+    print(name, 'shape:', data.shape)
 ```
 
 ## The GloVe Model
 
-In section 15.1, we introduced the goal of GloVe is to
-minimize the loss function.
+GloVe fits the logarithm of each nonzero cooccurrence count by
+minimizing the following weighted squared error:
 
-$$\sum_{i\in\mathcal{V}} \sum_{j\in\mathcal{V}}
+$$\sum_{i,j:\,x_{ij}>0}
 h(x_{ij}) \left(\mathbf{u}_j^\top \mathbf{v}_i + b_i + c_j -
-\log\,x_{ij}\right)^2.$$
+\log x_{ij}\right)^2.$$
 
-We will implement the GloVe model by implementing each
-part of the loss function.
+### Weighting Function
 
-### Weight function
+The weighting function downweights rare pairs, whose counts are less
+reliable, and caps the weight of frequent pairs at 1:
 
-GloVe introduced a weighting
-function $h(x_{ij})$ into the loss function.
-
-$$h(x_{ij})=\begin{cases}
-(\frac{x}{x_{max}})^\alpha & x_{ij}<x_{max}\\
-1 & otherwise
+$$h(x)=\begin{cases}
+(x/x_{\max})^\alpha & x < x_{\max},\\
+1 & \text{otherwise}.
 \end{cases}$$
 
-
-We
-implement the weighting function $h(x_{ij})$. Since $x_{ij}<x_{max}$is
-equivalent to $(\frac{x}{x_{max}})^\alpha < 1$, we can give the following
-implementation.
-
-```{.python .input  n=18}
-#@tab mxnet
-def compute_weight(x, x_max = 30, alpha = 0.75):
-    w = (x / x_max) ** alpha
-    return np.minimum(w, 1)
+```{.python .input}
+def compute_weight(x, x_max=30, alpha=0.75):
+    return (torch.as_tensor(x) / x_max).pow(alpha).clamp(max=1)
 ```
 
-The following prints the weight of the cooccurrence counts of all the central
-target words and context words when the $x_{max}$ set to 2 and $\alpha$ to 0.75
-
-```{.python .input  n=19}
-#@tab mxnet
-for center, context, coocurrence in get_coocurrence_counts(tiny_dataset, 4)[:5]:
-    print('center: %s, context: %s, coocurrence: %.2f, weight: %.2f' %
-          (center, context, coocurrence, compute_weight(coocurrence, x_max = 2, alpha = 0.75)))
-```
-
-### Bias Term
-
-GloVe has two scalar model parameters for each word $w_i$ : the
-bias terms $b_i$ (for central target words) and  $c_i$ (for context words).
-Bias term can be realized by embedding layer. The weight of the embedding layer
-is a matrix whose number of rows is the dictionary size (input_dim) and whose
-number of columns is one.
-
-We set the dictionary size to  20.
+Let's set $x_{\max}=2$ and $\alpha=0.75$ for the first five pairs in
+our tiny dataset.
 
 ```{.python .input}
-#@tab mxnet
-embed_bias = nn.Embedding(input_dim=20, output_dim=1)
-embed_bias.initialize()
+for center, context, count in get_cooccurrence_counts(tiny_dataset, 4)[:5]:
+    weight = compute_weight(count, x_max=2, alpha=0.75)
+    print(f'center: {center}, context: {context}, '
+          f'cooccurrence: {count:.2f}, weight: {weight:.2f}')
+```
+
+### Bias Terms
+
+Each word $w_i$ has two scalar biases: $b_i$ when it is a center word and
+$c_i$ when it is a context word. We can store each set of biases in an
+embedding layer with one column and one row per word. For example,
+consider a vocabulary of 20 words.
+
+```{.python .input}
+embed_bias = nn.Embedding(num_embeddings=20, embedding_dim=1)
 embed_bias.weight
 ```
 
-The input of the embedding layer is the index of the word. When we enter the
-index $i$ of a word, the embedding layer returns the $i$ th row of the weight
-value as its bias term.
+Passing word indices to the layer selects the corresponding rows.
 
 ```{.python .input}
-#@tab mxnet
-x = np.array([1, 2, 3])
+x = torch.tensor([1, 2, 3])
 embed_bias(x)
 ```
 
-### GloVe Model Forward Calculation
+### GloVe Forward Calculation
 
-In forward calculation, the input of
-the
-GloVe model contains the central
-target word index `center` and the context word
-index
-`context`. In which,
-the `center` variable has the shape (batch
-size, 1),
-while the
-`context` variable has the shape (batch size,
-1). These
-two variables
-are first transformed from word indexes to word
-vectors by the
-word embedding
-layer.
+Both `center` and `context` have shape (batch size,). The two vector
+lookups yield matrices of shape (batch size, embedding dimension).
+Multiplying corresponding elements and summing over the last dimension
+gives one inner product per pair. Adding the biases completes the
+prediction of $\log x_{ij}$.
 
-```{.python .input  n=20}
-#@tab mxnet
-def GloVe(center, context, coocurrence, embed_v, embed_u,
+```{.python .input}
+def GloVe(center, context, cooccurrence, embed_v, embed_u,
           bias_v, bias_u, x_max, alpha):
-    # Shape of v: (batch_size, embed_size)
-    v = embed_v(center)
-    # Shape of u: (batch_size, embed_size)
-    u = embed_u(context)
-    # Shape of b: (batch_size, )
-    b = bias_v(center).squeeze()
-    # Shape of c: (batch_size, )
-    c = bias_u(context).squeeze()
-    # Shape of embed_products: (batch_size,)
-    embed_products = npx.batch_dot(np.expand_dims(v, 1),
-                                   np.expand_dims(u, 2)).squeeze()
-    # Shape of distance_expr: (batch_size,)
-    distance_expr = np.power(embed_products + b +
-                     c - np.log(coocurrence), 2)
-    # Shape of weight: (batch_size,)
-    weight = compute_weight(coocurrence)
-    return weight * distance_expr
+    v, u = embed_v(center), embed_u(context)
+    b, c = bias_v(center).squeeze(-1), bias_u(context).squeeze(-1)
+    prediction = (v * u).sum(dim=-1) + b + c
+    weight = compute_weight(cooccurrence, x_max, alpha)
+    return weight * (prediction - cooccurrence.log()).square()
 ```
 
-Verify that the output shape should be (batch size, ).
+Verify that we obtain one loss per pair.
 
-```{.python .input  n=21}
-#@tab mxnet
-embed_word = nn.Embedding(input_dim=20, output_dim=4)
-embed_word.initialize()
-GloVe(np.ones((2)), np.ones((2)), np.ones((2)), embed_word, embed_word,
-      embed_bias, embed_bias, x_max = 2, alpha = 0.75).shape
+```{.python .input}
+embed_word = nn.Embedding(20, 4)
+GloVe(torch.tensor([1, 2]), torch.tensor([2, 3]), torch.ones(2),
+      embed_word, embed_word, embed_bias, embed_bias, x_max=2, alpha=0.75).shape
 ```
 
 ## Training
 
-Before training the word embedding model, we need to define the
-loss function of
-the model.
-
 ### Initializing Model Parameters
-We construct the
-embedding layers of words and
-additional biases,
-and set the hyperparameter word
-vector
-dimension `embed_size`
-to
-100.
 
-```{.python .input  n=22}
-#@tab mxnet
+We register the two word embedding tables and two bias tables in a
+`ModuleList`. We start with small random 100-dimensional word vectors
+and zero biases.
+
+```{.python .input}
 embed_size = 100
-net = nn.Sequential()
-net.add(nn.Embedding(input_dim=len(vocab), output_dim=embed_size),
-        nn.Embedding(input_dim=len(vocab), output_dim=embed_size),
-        nn.Embedding(input_dim=len(vocab), output_dim=1),
-        nn.Embedding(input_dim=len(vocab), output_dim=1))
+net = nn.ModuleList([nn.Embedding(len(vocab), size)
+                     for size in (embed_size, embed_size, 1, 1)])
+for table in net[:2]:
+    nn.init.uniform_(table.weight, -0.07, 0.07)
+for table in net[2:]:
+    nn.init.zeros_(table.weight)
 ```
 
-### Training
+### Optimizing the Loss
 
-The training function is defined below.
+We use AdaGrad to minimize the average weighted squared error in each
+minibatch. The loss already accounts for the frequency of each pair,
+so we visit each distinct pair once per epoch.
 
-```{.python .input  n=23}
-#@tab mxnet
-def train(net, data_iter, lr, num_epochs, x_max, alpha, ctx=d2l.try_gpu()):
-    net.initialize(ctx=ctx, force_reinit=True)
-    trainer = gluon.Trainer(net.collect_params(), 'AdaGrad',
-                            {'learning_rate': lr})
-    animator = d2l.Animator(xlabel='epoch', ylabel='loss',
-                            xlim=[0, num_epochs])
+```{.python .input}
+def train(net, data_iter, lr, num_epochs, x_max, alpha, device=d2l.try_gpu()):
+    net.to(device)
+    net.train()
+    optimizer = torch.optim.Adagrad(net.parameters(), lr=lr)
+    animator = d2l.Animator(xlabel='epoch', ylabel='loss', xlim=[0, num_epochs])
     for epoch in range(num_epochs):
         timer = d2l.Timer()
-        metric = d2l.Accumulator(2)  # loss_sum, num_tokens
-        for i, batch in enumerate(data_iter):
-            center, context, coocurrence = [
-                data.as_in_context(ctx) for data in batch]
-            with autograd.record():
-                l = GloVe(center, context, coocurrence.astype('float32'),
-                          net[0], net[1], net[2], net[3], x_max, alpha)
-            l.backward()
-            trainer.step(batch_size)
-            metric.add(l.sum(), l.size)
-            if (i+1) % 50 == 0:
-                animator.add(epoch+(i+1)/len(data_iter),
-                             (metric[0]/metric[1],))
-    print('loss %.3f, %d tokens/sec on %s ' % (
-        metric[0]/metric[1], metric[1]/timer.stop(), ctx))
+        metric = d2l.Accumulator(2)  # Sum of losses, number of pairs
+        for i, batch in enumerate(data_iter, 1):
+            center, context, count = [x.to(device) for x in batch]
+            optimizer.zero_grad()
+            losses = GloVe(center, context, count.float(), *net, x_max, alpha)
+            losses.mean().backward()
+            optimizer.step()
+            metric.add(losses.detach().sum(), losses.numel())
+            if i % 50 == 0 or i == len(data_iter):
+                animator.add(epoch + i / len(data_iter), (metric[0] / metric[1],))
+    print(f'loss {metric[0] / metric[1]:.3f}, '
+          f'{metric[1] / timer.stop():.0f} pairs/sec on {device}')
 ```
 
-Now, we can train a GloVe model.
-
-```{.python .input  n=12}
-#@tab mxnet
+```{.python .input}
 lr, num_epochs = 0.1, 5
 x_max, alpha = 100, 0.75
 train(net, data_iter, lr, num_epochs, x_max, alpha)
@@ -320,39 +224,34 @@ train(net, data_iter, lr, num_epochs, x_max, alpha)
 
 ## Applying the GloVe Model
 
-GloVe model generates two sets of word vectors,
-`embed_v` and `embed_u` . `embed_v` and `embed_u` are
-equivalent and differ only
-as a result of their random initializations; the two sets of vectors should
-perform equivalently.Generally, we choose to use the sum `embed_v`+`embed_u` as
-our word vectors.
+The cooccurrence counts are symmetric, so the two sets of word vectors
+play interchangeable roles in the objective. They need not be identical:
+we initialized them independently. A common choice for the final word
+vector is the sum $\mathbf{v}_i + \mathbf{u}_i$. We can use cosine
+similarity to find words close to "chip" in this space.
 
+```{.python .input}
+@torch.no_grad()
+def get_similar_tokens(query_token, k, embed_v, embed_u, vocab):
+    W = embed_v.weight + embed_u.weight
+    query = vocab[query_token]
+    cos = F.cosine_similarity(W, W[query], dim=1)
+    exclude = {query, vocab.unk}
+    cos[list(exclude)] = -torch.inf
+    for i in cos.topk(min(k, len(vocab) - len(exclude))).indices.tolist():
+        print(f'cosine sim={cos[i]:.3f}: {vocab.idx_to_token[i]}')
 
-After training the GloVe model, we can still represent
-similarity in meaning between words based on the cosine similarity of two word
-vectors.
-
-```{.python .input  n=13}
-#@tab mxnet
-def get_similar_tokens(query_token, k, embed_v, embed_u):
-    W = embed_v.weight.data() + embed_u.weight.data()
-    x = W[vocab[query_token]]
-    # Compute the cosine similarity. Add 1e-9 for numerical stability
-    cos = np.dot(W, x) / np.sqrt(np.sum(W * W, axis=1) * np.sum(x * x) + 1e-9)
-    topk = npx.topk(cos, k=k+1, ret_typ='indices').asnumpy().astype('int32')
-    for i in topk[1:]:  # Remove the input words
-        print('cosine sim=%.3f: %s' % (cos[i], (vocab.idx_to_token[i])))
-
-get_similar_tokens('chip', 3, net[0], net[1])
+get_similar_tokens('chip', 3, net[0], net[1], vocab)
 ```
 
 ## Summary
 
-* We can pretrain a GloVe model.
-
+* GloVe learns word vectors and biases from distance-weighted cooccurrence
+  counts. Only nonzero counts enter the loss.
+* We can combine the center and context embeddings to compare words.
 
 ## Exercises
 
-
-
-## Discussions
+1. What happens to the counts for the tiny dataset if the window size is 1?
+1. Compare the neighbors of "chip" using just the center vectors, just
+   the context vectors, and their sum.

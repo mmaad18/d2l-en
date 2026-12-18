@@ -2,7 +2,7 @@
   <img src="https://raw.githubusercontent.com/d2l-ai/d2l-en/master/static/logo-with-text.png" width="350">
 </div>
 
-# D2L.ai: Interactive Deep Learning Book with Multi-Framework Code, Math, and Discussions
+# D2L.ai: Interactive Deep Learning Book with PyTorch Code, Math, and Discussions
 
 [![Continuous Integration](https://github.com/d2l-ai/d2l-en/actions/workflows/ci.yml/badge.svg)](https://github.com/d2l-ai/d2l-en/actions/workflows/ci.yml)
 
@@ -18,6 +18,8 @@
 </p>
 
 This open-source book represents our attempt to make deep learning approachable, teaching you the concepts, the context, and the code. The entire book is drafted in Jupyter notebooks, seamlessly integrating exposition figures, math, and interactive examples with self-contained code.
+
+This edition uses PyTorch throughout. Run `python -m pip install -e .` from the repository root to install the local helpers, then use `from d2l import torch as d2l` in the notebooks. See [the developer guide](INFO.md) for instructions on opening the Markdown chapters in Jupyter.
 
 Our goal is to offer a resource that could
 1. be freely available for everyone;

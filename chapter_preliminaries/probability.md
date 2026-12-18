@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Probability and Statistics
 :label:`sec_prob`
 
@@ -77,42 +72,13 @@ While this section only scratches the surface,
 we will provide the foundation
 that you need to begin building models.
 
-```{.python .input}
-%%tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import np, npx
-from mxnet.numpy.random import multinomial
-import random
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import random
 import torch
 from torch.distributions.multinomial import Multinomial
-```
-
-```{.python .input}
-%%tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import random
-import tensorflow as tf
-from tensorflow_probability import distributions as tfd
-```
-
-```{.python .input}
-%%tab jax
-%matplotlib inline
-from d2l import jax as d2l
-import random
-import jax
-from jax import numpy as jnp
-import numpy as np
 ```
 
 ## A Simple Example: Tossing Coins
@@ -212,7 +178,6 @@ Thus we can get out `0` and `1` with probability `0.5` each
 by testing whether the returned float number is greater than `0.5`:
 
 ```{.python .input}
-%%tab all
 num_tosses = 100
 heads = sum([random.random() > 0.5 for _ in range(num_tosses)])
 tails = num_tosses - heads
@@ -240,29 +205,10 @@ the number of occurrences of heads
 and the second component tells us
 the number of occurrences of tails.
 
-```{.python .input}
-%%tab mxnet
-fair_probs = [0.5, 0.5]
-multinomial(100, fair_probs)
-```
 
 ```{.python .input}
-%%tab pytorch
 fair_probs = torch.tensor([0.5, 0.5])
 Multinomial(100, fair_probs).sample()
-```
-
-```{.python .input}
-%%tab tensorflow
-fair_probs = tf.ones(2) / 2
-tfd.Multinomial(100, fair_probs).sample()
-```
-
-```{.python .input}
-%%tab jax
-fair_probs = [0.5, 0.5]
-# jax.random does not have multinomial distribution implemented
-np.random.multinomial(100, fair_probs)
 ```
 
 Each time you run this sampling process,
@@ -276,24 +222,9 @@ just like the probabilities
 that they are intended
 to estimate, sum to $1$.
 
-```{.python .input}
-%%tab mxnet
-multinomial(100, fair_probs) / 100
-```
 
 ```{.python .input}
-%%tab pytorch
 Multinomial(100, fair_probs).sample() / 100
-```
-
-```{.python .input}
-%%tab tensorflow
-tfd.Multinomial(100, fair_probs).sample() / 100
-```
-
-```{.python .input}
-%%tab jax
-np.random.multinomial(100, fair_probs) / 100
 ```
 
 Here, even though our simulated coin is fair
@@ -307,27 +238,9 @@ or if the possible deviation from $1/2$ was
 just an artifact of the small sample size?
 Let's see what happens when we simulate 10,000 tosses.
 
-```{.python .input}
-%%tab mxnet
-counts = multinomial(10000, fair_probs).astype(np.float32)
-counts / 10000
-```
 
 ```{.python .input}
-%%tab pytorch
 counts = Multinomial(10000, fair_probs).sample()
-counts / 10000
-```
-
-```{.python .input}
-%%tab tensorflow
-counts = tfd.Multinomial(10000, fair_probs).sample()
-counts / 10000
-```
-
-```{.python .input}
-%%tab jax
-counts = np.random.multinomial(10000, fair_probs).astype(np.float32)
 counts / 10000
 ```
 
@@ -347,45 +260,11 @@ how our estimate evolves as we grow
 the number of tosses from 1 to 10,000.
 
 ```{.python .input}
-%%tab pytorch
 counts = Multinomial(1, fair_probs).sample((10000,))
 cum_counts = counts.cumsum(dim=0)
 estimates = cum_counts / cum_counts.sum(dim=1, keepdims=True)
 estimates = estimates.numpy()
 
-d2l.set_figsize((4.5, 3.5))
-d2l.plt.plot(estimates[:, 0], label=("P(coin=heads)"))
-d2l.plt.plot(estimates[:, 1], label=("P(coin=tails)"))
-d2l.plt.axhline(y=0.5, color='black', linestyle='dashed')
-d2l.plt.gca().set_xlabel('Samples')
-d2l.plt.gca().set_ylabel('Estimated probability')
-d2l.plt.legend();
-```
-
-```{.python .input}
-%%tab mxnet
-counts = multinomial(1, fair_probs, size=10000)
-cum_counts = counts.astype(np.float32).cumsum(axis=0)
-estimates = cum_counts / cum_counts.sum(axis=1, keepdims=True)
-```
-
-```{.python .input}
-%%tab tensorflow
-counts = tfd.Multinomial(1, fair_probs).sample(10000)
-cum_counts = tf.cumsum(counts, axis=0)
-estimates = cum_counts / tf.reduce_sum(cum_counts, axis=1, keepdims=True)
-estimates = estimates.numpy()
-```
-
-```{.python .input}
-%%tab jax
-counts = np.random.multinomial(1, fair_probs, size=10000).astype(np.float32)
-cum_counts = counts.cumsum(axis=0)
-estimates = cum_counts / cum_counts.sum(axis=1, keepdims=True)
-```
-
-```{.python .input}
-%%tab mxnet, tensorflow, jax
 d2l.set_figsize((4.5, 3.5))
 d2l.plt.plot(estimates[:, 0], label=("P(coin=heads)"))
 d2l.plt.plot(estimates[:, 1], label=("P(coin=tails)"))
@@ -469,8 +348,6 @@ Consequently, the probability of any event $\mathcal{A}$
 is $P(\mathcal{A} \cap \mathcal{A}') = 0$.
 Informally, this tells us that impossible events
 have zero probability of occurring.
-
-
 
 ## Random Variables
 
@@ -656,11 +533,6 @@ $P(B\mid A) P(A) = P(A\mid B) P(B)$ and hence
 
 $$P(A \mid B) = \frac{P(B\mid A) P(A)}{P(B)}.$$
 
-
-
-
-
-
 This simple equation has profound implications because
 it allows us to reverse the order of conditioning.
 If we know how to estimate $P(B\mid A)$, $P(A)$, and $P(B)$,
@@ -758,8 +630,6 @@ have a common cause.
 Shoe size and reading level are highly correlated
 among elementary school students,
 but this correlation disappears if we condition on age.
-
-
 
 ## An Example
 :label:`subsec_probability_hiv_app`
@@ -1000,8 +870,6 @@ a value of 0 means no correlation,
 where a larger positive value
 means that they are more strongly correlated.
 
-
-
 ## Discussion
 
 In machine learning, there are many things to be uncertain about!
@@ -1079,9 +947,6 @@ with at least 50% probability
 within a $[-\sqrt{2} \sigma, \sqrt{2} \sigma]$
 interval centered on the expectation.
 
-
-
-
 ## Exercises
 
 1. Give an example where observing more data can reduce the amount of uncertainty about the outcome to an arbitrarily low level.
@@ -1103,18 +968,5 @@ interval centered on the expectation.
     1. Compute the *variance* of the portfolio.
     1. Formulate an optimization problem of maximizing the return while keeping the variance constrained to an upper bound. This is the Nobel-Prize winning [Markovitz portfolio](https://en.wikipedia.org/wiki/Markowitz_model) :cite:`Mangram.2013`. To solve it you will need a quadratic programming solver, something way beyond the scope of this book.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/36)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/37)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/198)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17971)
-:end_tab:

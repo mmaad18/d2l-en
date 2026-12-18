@@ -1,135 +1,150 @@
-#  Sequence to Sequence
+# Sequence to Sequence
 :label:`sec_seq2seq`
 
-The sequence to sequence (seq2seq) model is based on the encoder-decoder architecture to generate a sequence output for a sequence input, as demonstrated in :numref:`fig_seq2seq`. Both the encoder and the decoder use recurrent neural networks (RNNs) to handle sequence inputs of variable length. The hidden state of the encoder is used directly to initialize the decoder hidden state to pass information from the encoder to the decoder.
+The sequence-to-sequence (seq2seq) model uses an encoder–decoder architecture
+to generate an output sequence from an input sequence, as illustrated in
+:numref:`fig_seq2seq`. Both the encoder and the decoder use recurrent neural
+networks (RNNs) to handle sequences of variable length. The final state of
+the encoder initializes the decoder, passing information from the input
+sequence to the output sequence.
 
-![The sequence to sequence model architecture.](../img/seq2seq.svg)
+![The sequence-to-sequence model architecture.](../img/seq2seq.svg)
 :label:`fig_seq2seq`
 
-The layers in the encoder and the decoder are illustrated in :numref:`fig_seq2seq_details`.
+:numref:`fig_seq2seq_details` shows the layers of the encoder and decoder.
 
 ![Layers in the encoder and the decoder.](../img/seq2seq-details.svg)
 :label:`fig_seq2seq_details`
 
-In this section we will explain and implement the seq2seq model to train on the machine translation dataset.
+In this section we implement a seq2seq model and train it to translate
+English sentences into French.
 
-```{.python .input  n=1}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx, init, gluon, autograd
-from mxnet.gluon import nn, rnn
-from queue import PriorityQueue
-
-npx.set_np()
+```{.python .input}
+from dataclasses import dataclass
+import torch
+from torch import nn
+from torch.nn import functional as F
+from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
+from d2l import torch as d2l
 ```
 
 ## Encoder
 
-Recall that the encoder of seq2seq can transform the inputs of variable length to a fixed-length context vector $\mathbf{c}$ by encoding the sequence information into $\mathbf{c}$. We usually use RNN layers within the encoder.
-Suppose that we have an input sequence $x_1, \ldots, x_T$, where $x_t$ is the $t^\mathrm{th}$ word. At timestep $t$, the RNN will have two vectors as the input: the feature vector $\mathbf{x}_t$ of $x_t$ and the hidden state of the last timestep $\mathbf{h}_{t-1}$. Let us denote the transformation of the RNN's hidden states by a function $f$:
+The encoder transforms an input of variable length into a fixed-length
+context vector $\mathbf{c}$. Suppose that we have an input sequence
+$x_1, \ldots, x_T$, where $x_t$ is the $t^\mathrm{th}$ word. At time step
+$t$, the RNN takes two vectors as input: the feature vector $\mathbf{x}_t$
+of $x_t$ and the previous hidden state $\mathbf{h}_{t-1}$. Let $f$ denote
+the transformation that produces the new hidden state:
 
-$$\mathbf{h}_t = f (\mathbf{x}_t, \mathbf{h}_{t-1}).$$
+$$\mathbf{h}_t = f(\mathbf{x}_t, \mathbf{h}_{t-1}).$$
 
-Next, the encoder captures information of all the hidden states and encodes it into the context vector $\mathbf{c}$ with a function $q$:
+The encoder summarizes the hidden states in the context vector
+$\mathbf{c}$ using a function $q$:
 
-$$\mathbf{c} = q (\mathbf{h}_1, \ldots, \mathbf{h}_T).$$
+$$\mathbf{c} = q(\mathbf{h}_1, \ldots, \mathbf{h}_T).$$
 
-For example, if we choose $q$ as $q (\mathbf{h}_1, \ldots, \mathbf{h}_T) = \mathbf{h}_T$, then the context vector will be the final hidden state $\mathbf{h}_T$.
+For example, if $q(\mathbf{h}_1, \ldots, \mathbf{h}_T) = \mathbf{h}_T$,
+the context vector is the final hidden state.
 
-So far what we describe above is a unidirectional RNN, where each timestep's hidden state depends only on the previous timesteps'. We can also use other forms of RNNs such as GRUs, LSTMs, and bidirectional RNNs to encode the sequential input.
+So far we have described a unidirectional RNN, where each hidden state
+depends only on the current and preceding inputs. We could also encode
+the input with a bidirectional RNN. Here we use a multilayer unidirectional
+LSTM, which maintains both a hidden state and a memory cell.
 
-Now let us implement the seq2seq's encoder.
-Here we use the word embedding layer to obtain the feature vector
-according to the word index of the input language.
-Those feature vectors will be fed to a multi-layer LSTM.
-The input for the encoder is a batch of sequences, which is 2-D tensor with shape (batch size, sequence length). The encoder returns both the LSTM outputs, i.e., hidden states of all the timesteps, as well as the hidden state and the memory cell of the final timestep.
+The encoder takes a matrix of source word indices of shape (batch size,
+sequence length). An embedding layer maps the indices to feature vectors.
+By default, `nn.LSTM` expects time steps on the first axis and initializes
+both parts of its state to zero. When we supply valid lengths, we pack the
+sequences so that each final state corresponds to the last real token,
+not to padding. PyTorch expects these lengths on the CPU.
 
-```{.python .input  n=2}
-#@tab mxnet
-#@save
+```{.python .input}
 class Seq2SeqEncoder(d2l.Encoder):
     def __init__(self, vocab_size, embed_size, num_hiddens, num_layers,
-                 dropout=0, **kwargs):
-        super(Seq2SeqEncoder, self).__init__(**kwargs)
+                 dropout=0):
+        super().__init__()
         self.embedding = nn.Embedding(vocab_size, embed_size)
-        self.rnn = rnn.LSTM(num_hiddens, num_layers, dropout=dropout)
+        self.rnn = nn.LSTM(embed_size, num_hiddens, num_layers, dropout=dropout)
 
-    def forward(self, X, *args):
-        X = self.embedding(X)  # X shape: (batch_size, seq_len, embed_size)
-        # RNN needs first axes to be timestep, i.e., seq_len
-        X = X.swapaxes(0, 1)
-        state = self.rnn.begin_state(batch_size=X.shape[1], ctx=X.ctx)
-        out, state = self.rnn(X, state)
-        # out shape: (seq_len, batch_size, num_hiddens)
-        # state shape: (num_layers, batch_size, num_hiddens),
-        # where "state" contains the hidden state and the memory cell
-        return out, state
+    def forward(self, X, valid_len=None):
+        embs = self.embedding(X).transpose(0, 1)
+        if valid_len is None:
+            return self.rnn(embs)
+        packed = pack_padded_sequence(embs, valid_len.cpu(), enforce_sorted=False)
+        outputs, state = self.rnn(packed)
+        outputs, _ = pad_packed_sequence(outputs, total_length=X.shape[1])
+        return outputs, state
 ```
 
-Next, we will create a minibatch sequence input with a batch size of 4 and 7 timesteps. We assume the number of hidden layers of the LSTM unit is 2 and the number of hidden units is 16. The output shape returned by the encoder after performing forward calculation on the input is (number of timesteps, batch size, number of hidden units). The shape of the multi-layer hidden state of the gated recurrent unit in the final timestep is (number of hidden layers, batch size, number of hidden units). For the gated recurrent unit, the `state` list contains only one element, which is the hidden state. If long short-term memory is used, the `state` list will also contain another element, which is the memory cell.
+Let's create a minibatch of four sequences with seven time steps and use
+two LSTM layers with 16 hidden units each. The top layer returns an output
+of shape (number of time steps, batch size, number of hidden units).
 
-```{.python .input  n=3}
-#@tab mxnet
+```{.python .input}
 encoder = Seq2SeqEncoder(vocab_size=10, embed_size=8, num_hiddens=16,
                          num_layers=2)
-encoder.initialize()
-X = np.zeros((4, 7))
+X = torch.zeros((4, 7), dtype=torch.long)
 output, state = encoder(X)
 output.shape
 ```
 
-Since an LSTM is used, the `state` list will contain both the hidden state and the memory cell with same shape (number of hidden layers, batch size, number of hidden units). However, if a GRU is used, the `state` list will contain only one element---the hidden state in the final timestep with shape (number of hidden layers, batch size, number of hidden units).
+The LSTM state is a tuple containing the final hidden states and memory
+cells for all layers. Both have shape (number of layers, batch size,
+number of hidden units). In contrast, a GRU returns just a hidden state
+tensor of this shape.
 
-```{.python .input  n=4}
-#@tab mxnet
+```{.python .input}
 len(state), state[0].shape, state[1].shape
 ```
 
 ## Decoder
 :label:`sec_seq2seq_decoder`
 
-As we just introduced, the context vector $\mathbf{c}$ encodes the information from the whole input sequence $x_1, \ldots, x_T$. Suppose that the given outputs in the training set are $y_1, \ldots, y_{T'}$. At each timestep $t'$, the conditional probability of output $y_{t'}$ will depend on the previous output sequence $y_1, \ldots, y_{t'-1}$ and the context vector $\mathbf{c}$, i.e.,
+The context vector $\mathbf{c}$ encodes information about the input
+$x_1, \ldots, x_T$. Suppose the target sequence is $y_1, \ldots, y_{T'}$.
+At each time step $t'$, the conditional probability of $y_{t'}$ depends on
+the previous output tokens and the context:
 
 $$P(y_{t'} \mid y_1, \ldots, y_{t'-1}, \mathbf{c}).$$
 
-Hence, we can use another RNN as the decoder. At timestep $t'$, the decoder will update its hidden state $\mathbf{s}_{t'}$ using three inputs: the feature vector $\mathbf{y}_{t'-1}$ of $y_{t'-1}$, the context vector $\mathbf{c}$, and the hidden state of the last timestep $\mathbf{s}_{t'-1}$. Let us denote the transformation of the RNN's hidden states within the decoder by a function $g$:
+We can use another RNN as the decoder. In general, its state update can
+depend on the feature vector $\mathbf{y}_{t'-1}$ of the previous token,
+the context vector $\mathbf{c}$, and the previous state
+$\mathbf{s}_{t'-1}$:
 
 $$\mathbf{s}_{t'} = g(\mathbf{y}_{t'-1}, \mathbf{c}, \mathbf{s}_{t'-1}).$$
 
+In this implementation the context enters through the initial state:
+we pass the encoder's final hidden states and memory cells directly to
+the decoder. This requires the same number of layers and hidden units
+in both LSTMs. After each time step a linear layer maps the decoder
+output to one score (logit) per word in the target vocabulary.
 
-When implementing the decoder, we directly use the hidden state of the encoder in the final timestep as the initial hidden state of the decoder. This requires that the encoder and decoder RNNs have the same numbers of layers and hidden units.
-The LSTM forward calculation of the decoder is similar to that of the encoder. The only difference is that we add a dense layer after the LSTM layers, where the hidden size is the vocabulary size. The dense layer will predict the confidence score for each word.
-
-```{.python .input  n=5}
-#@tab mxnet
-#@save
+```{.python .input}
 class Seq2SeqDecoder(d2l.Decoder):
     def __init__(self, vocab_size, embed_size, num_hiddens, num_layers,
-                 dropout=0, **kwargs):
-        super(Seq2SeqDecoder, self).__init__(**kwargs)
+                 dropout=0):
+        super().__init__()
         self.embedding = nn.Embedding(vocab_size, embed_size)
-        self.rnn = rnn.LSTM(num_hiddens, num_layers, dropout=dropout)
-        self.dense = nn.Dense(vocab_size, flatten=False)
+        self.rnn = nn.LSTM(embed_size, num_hiddens, num_layers, dropout=dropout)
+        self.dense = nn.Linear(num_hiddens, vocab_size)
 
     def init_state(self, enc_outputs, *args):
         return enc_outputs[1]
 
     def forward(self, X, state):
-        X = self.embedding(X).swapaxes(0, 1)
-        out, state = self.rnn(X, state)
-        # Make the batch to be the first dimension to simplify loss
-        # computation
-        out = self.dense(out).swapaxes(0, 1)
-        return out, state
+        embs = self.embedding(X).transpose(0, 1)
+        outputs, state = self.rnn(embs, state)
+        return self.dense(outputs).transpose(0, 1), state
 ```
 
-We create a decoder with the same hyper-parameters as the encoder. As we can see, the output shape is changed to (batch size, the sequence length, vocabulary size).
+With the same hyperparameters as the encoder, the decoder returns
+logits of shape (batch size, sequence length, vocabulary size).
 
-```{.python .input  n=6}
-#@tab mxnet
+```{.python .input}
 decoder = Seq2SeqDecoder(vocab_size=10, embed_size=8,
                          num_hiddens=16, num_layers=2)
-decoder.initialize()
 state = decoder.init_state(encoder(X))
 out, state = decoder(X, state)
 out.shape, len(state), state[0].shape, state[1].shape
@@ -137,198 +152,206 @@ out.shape, len(state), state[0].shape, state[1].shape
 
 ## The Loss Function
 
-For each timestep, the decoder outputs a vocabulary-size confidence score vector to predict words. Similar to language modeling, we can apply softmax to obtain the probabilities and then use cross-entropy loss to calculate the loss. Note that we padded the target sentences to make them have the same length, but we do not need to compute the loss on the padding symbols.
+As in language modeling, we use cross-entropy to compare the predicted
+distribution at each time step with the target word. We pad sentences
+to make them the same length, but we do not want the model to learn to
+predict padding.
 
-To implement the loss function that filters out some entries, we will use an operator called `SequenceMask`. It can specify to mask the first dimension (`axis=0`) or the second one (`axis=1`). If the second one is chosen, given a valid length vector `len` and 2-dim input `X`, this operator sets `X[i, len[i]:] = 0` for all $i$'s.
+Given valid lengths `valid_len`, `d2l.sequence_mask` sets
+`X[i, valid_len[i]:]` to zero in place for each sequence $i$.
 
-```{.python .input  n=7}
-#@tab mxnet
-X = np.array([[1, 2, 3], [4, 5, 6]])
-npx.sequence_mask(X, np.array([1, 2]), True, axis=1)
+```{.python .input}
+X = torch.tensor([[1, 2, 3], [4, 5, 6]])
+d2l.sequence_mask(X, torch.tensor([1, 2]))
 ```
 
-Apply to $n$-dim tensor $X$, it sets `X[i, len[i]:, :, ..., :] = 0`. In addition, we can specify the filling value such as $-1$ as shown below.
+For a higher-dimensional tensor, the mask applies to all remaining axes.
+We can also specify another fill value, such as $-1$.
 
-```{.python .input  n=8}
-#@tab mxnet
-X = np.ones((2, 3, 4))
-npx.sequence_mask(X, np.array([1, 2]), True, value=-1, axis=1)
+```{.python .input}
+X = torch.ones((2, 3, 4))
+d2l.sequence_mask(X, torch.tensor([1, 2]), value=-1)
 ```
 
-Now we can implement the masked version of the softmax cross-entropy loss. Note that each Gluon loss function allows to specify per-example weights, in default they are 1s. Then we can just use a zero weight for each example we would like to remove. So our customized loss function accepts an additional `valid_len` argument to ignore some failing elements in each sequence.
+`F.cross_entropy` expects the class axis second. With `reduction='none'`,
+it returns one loss per target token. We zero out the padded positions
+and average over the full sequence width to get a loss per example.
 
-```{.python .input  n=9}
-#@tab mxnet
-#@save
-class MaskedSoftmaxCELoss(gluon.loss.SoftmaxCELoss):
-    # pred shape: (batch_size, seq_len, vocab_size)
-    # label shape: (batch_size, seq_len)
-    # valid_len shape: (batch_size, )
+```{.python .input}
+class MaskedSoftmaxCELoss(nn.Module):
     def forward(self, pred, label, valid_len):
-        # weights shape: (batch_size, seq_len, 1)
-        weights = np.expand_dims(np.ones_like(label), axis=-1)
-        weights = npx.sequence_mask(weights, valid_len, True, axis=1)
-        return super(MaskedSoftmaxCELoss, self).forward(pred, label, weights)
+        # pred: (batch_size, seq_len, vocab_size); label: (batch_size, seq_len)
+        losses = F.cross_entropy(pred.transpose(1, 2), label, reduction='none')
+        weights = d2l.sequence_mask(torch.ones_like(losses), valid_len)
+        return (losses * weights).mean(dim=1)
 ```
 
-For a sanity check, we create identical three sequences, keep 4 elements for the first sequence, 2 elements for the second sequence, and none for the last one. Then the first example loss should be 2 times larger than the second one, and the last loss should be 0.
+For a sanity check, we create three identical sequences and keep four,
+two, and zero tokens, respectively. The first loss should be twice the
+second, and the last loss should be zero.
 
-```{.python .input  n=10}
-#@tab mxnet
+```{.python .input}
 loss = MaskedSoftmaxCELoss()
-loss(np.ones((3, 4, 10)), np.ones((3, 4)), np.array([4, 2, 0]))
+loss(torch.ones((3, 4, 10)), torch.ones((3, 4), dtype=torch.long),
+     torch.tensor([4, 2, 0]))
 ```
 
 ## Training
 :label:`sec_seq2seq_training`
 
-During training, if the target sequence has length $n$, we feed the first $n-1$ tokens into the decoder as inputs, and the last $n-1$ tokens are used as ground truth label.
+The translation data loader supplies the target tokens, including the
+end-of-sequence token `<eos>` when there is room, but no beginning-of-sequence
+token `<bos>`. To predict $y_1,\ldots,y_n$, we feed the decoder `<bos>`,
+$y_1,\ldots,y_{n-1}$. Providing the previous ground-truth token during
+training is called *teacher forcing*.
 
-```{.python .input  n=11}
-#@tab mxnet
-#@save
-def train_s2s_ch9(model, data_iter, lr, num_epochs, ctx):
-    model.initialize(init.Xavier(), force_reinit=True, ctx=ctx)
-    trainer = gluon.Trainer(model.collect_params(),
-                            'adam', {'learning_rate': lr})
+`d2l.EncoderDecoder` connects the encoder and decoder and returns just
+the logits. To report the loss per valid target token, we undo the
+average over the padded width and divide the total loss by the number
+of valid tokens. We clip the gradient norm before each Adam update.
+
+```{.python .input}
+def train_s2s_ch9(model, data_iter, lr, num_epochs, tgt_vocab, device):
+    for param in model.parameters():
+        if param.ndim > 1:
+            nn.init.xavier_uniform_(param)
+        else:
+            nn.init.zeros_(param)
+    model.to(device)
+    model.train()
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     loss = MaskedSoftmaxCELoss()
-    animator = d2l.Animator(xlabel='epoch', ylabel='loss',
-                            xlim=[1, num_epochs], ylim=[0, 0.25])
+    animator = d2l.Animator(xlabel='epoch', ylabel='loss', xlim=[0, num_epochs])
     for epoch in range(1, num_epochs + 1):
         timer = d2l.Timer()
-        metric = d2l.Accumulator(2)  # loss_sum, num_tokens
-        for batch in data_iter:
-            X, X_vlen, Y, Y_vlen = [x.as_in_ctx(ctx) for x in batch]
-            Y_input, Y_label, Y_vlen = Y[:, :-1], Y[:, 1:], Y_vlen-1
-            with autograd.record():
-                Y_hat, _ = model(X, Y_input, X_vlen, Y_vlen)
-                l = loss(Y_hat, Y_label, Y_vlen)
-            l.backward()
-            d2l.grad_clipping(model, 1)
+        metric = d2l.Accumulator(2)  # Sum of losses, number of valid tokens
+        for X, X_vlen, Y, Y_vlen in data_iter:
+            X, Y, Y_vlen = X.to(device), Y.to(device), Y_vlen.to(device)
+            bos = torch.full_like(Y[:, :1], tgt_vocab['<bos>'])
+            dec_input = torch.cat((bos, Y[:, :-1]), dim=1)
+            optimizer.zero_grad()
+            Y_hat = model(X, dec_input, X_vlen)
+            total = loss(Y_hat, Y, Y_vlen).sum() * Y.shape[1]
             num_tokens = Y_vlen.sum()
-            trainer.step(num_tokens)
-            metric.add(l.sum(), num_tokens)
-        if epoch % 10 == 0:
-            animator.add(epoch, (metric[0]/metric[1],))
-    print('loss %.3f, %d tokens/sec on %s ' % (
-        metric[0]/metric[1], metric[1]/timer.stop(), ctx))
+            (total / num_tokens).backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 1)
+            optimizer.step()
+            metric.add(total.detach(), num_tokens)
+        if epoch % 10 == 0 or epoch == num_epochs:
+            animator.add(epoch, (metric[0] / metric[1],))
+    print(f'loss {metric[0] / metric[1]:.3f}, '
+          f'{metric[1] / timer.stop():.0f} tokens/sec on {device}')
 ```
 
-Next, we create a model instance and set hyper-parameters. Then, we can train the model.
+Now we can load the translation data, create the model, and train it.
 
-```{.python .input  n=12}
-#@tab mxnet
+```{.python .input}
 embed_size, num_hiddens, num_layers, dropout = 32, 32, 2, 0.0
 batch_size, num_steps = 64, 10
-lr, num_epochs, ctx = 0.005, 300, d2l.try_gpu()
+lr, num_epochs, device = 0.005, 300, d2l.try_gpu()
 
-src_vocab, tgt_vocab, train_iter = d2l.load_data_nmt(batch_size, num_steps)
+train_iter, src_vocab, tgt_vocab = d2l.load_data_nmt(batch_size, num_steps)
 encoder = Seq2SeqEncoder(
     len(src_vocab), embed_size, num_hiddens, num_layers, dropout)
 decoder = Seq2SeqDecoder(
     len(tgt_vocab), embed_size, num_hiddens, num_layers, dropout)
 model = d2l.EncoderDecoder(encoder, decoder)
-train_s2s_ch9(model, train_iter, lr, num_epochs, ctx)
+train_s2s_ch9(model, train_iter, lr, num_epochs, tgt_vocab, device)
 ```
 
 ## Predicting
 
-Here we implement the simplest method, greedy search, to generate an output
-sequence. As illustrated in :numref:`fig_seq2seq_predict`, during predicting, we feed the same "&lt;bos&gt;" token to the decoder as training at timestep 0. But the input token for a later timestep is the predicted token from the previous timestep.
+At prediction time we still start with `<bos>`, but the ground-truth
+tokens are unavailable. *Greedy search* feeds the most likely prediction
+back into the decoder at each step, as in :numref:`fig_seq2seq_predict`.
 
-![Sequence to sequence model predicting with greedy search](../img/seq2seq_predict.svg)
+![Predicting a sequence with greedy search.](../img/seq2seq-predict.svg)
 :label:`fig_seq2seq_predict`
 
-```{.python .input  n=16}
-#@tab mxnet
-#@save
-class BeamSearchNode(object):
-    def __init__(self, hiddenstate, previousNode, wordId, logProb, length):
-        self.h = hiddenstate
-        self.prevNode = previousNode
-        self.wordid = wordId
-        self.logp = logProb
-        self.length = length
+What if a less likely first word leads to a better translation? *Beam
+search* keeps several candidate sequences at each step. Each node records
+the decoder state, the last token, and a link to the previous node.
+We sum the conditional log probabilities along a path and divide by the
+number of predicted tokens to compare paths of different lengths.
 
-    def eval(self, alpha=1.0):
-        reward = 0
-        return self.logp / float(self.length - 1 + 1e-6) + alpha * reward
-#@save
-def predict_s2s_ch9_beam(model, src_sentence, src_vocab, tgt_vocab, num_steps,
-                         beam_width, ctx):
-    src_tokens = src_vocab[src_sentence.lower().split(' ')]
-    enc_valid_len = np.array([len(src_tokens)], ctx=ctx)
-    src_tokens = d2l.truncate_pad(src_tokens, num_steps, src_vocab['<pad>'])
-    enc_X = np.array(src_tokens, ctx=ctx)
-    # Add the batch_size dimension
-    enc_outputs = model.encoder(np.expand_dims(enc_X, axis=0),
-                                enc_valid_len)
-    dec_state = model.decoder.init_state(enc_outputs, enc_valid_len)
-    dec_X = np.expand_dims(np.array([tgt_vocab['<bos>']], ctx=ctx), axis=0)
-    
-    node = BeamSearchNode(dec_state, None, dec_X, 0, 1)
-    nodes = PriorityQueue()
-    decoded_batch = []
-    nodes.put((-node.eval(), node))
-    #while True:
-    for _ in range(num_steps):
-        # give up when decoding takes too long
-        score, n = nodes.get()
-        dec_X = n.wordid
-        dec_state = n.h
-        if n.wordid.item() == tgt_vocab['<eos>'] and n.prevNode != None:
-            endnodes = (score, n)
-            break
-        Y, dec_state = model.decoder(dec_X, dec_state)
-        indexes = npx.topk(Y, k=beam_width)
-        nextnodes = []
-        for new_k in range(beam_width):
-            decoded_t = indexes[:,:,new_k]
-            log_p = Y.reshape(-1)[decoded_t].item()
-            node = BeamSearchNode(dec_state, n, decoded_t, n.logp + log_p, n.length + 1)
-            score = -node.eval()
-            nextnodes.append((score, node))
-        for i in range(len(nextnodes)):
-            score, nn = nextnodes[i]
-            nodes.put((score, nn))
-            
-    if len(endnodes) == 0:
-        endnodes = nodes.get()
-    score, n = endnodes
-    predict_tokens = []
-    if int(n.wordid) != tgt_vocab['<eos>']:
-        predict_tokens.append(int(n.wordid))
-    # back trace
-    while n.prevNode != None:
-        n = n.prevNode
-        if int(n.wordid) != tgt_vocab['<bos>']:
-            predict_tokens.append(int(n.wordid))
-    predict_tokens = predict_tokens[::-1]
-    return ' '.join(tgt_vocab.to_tokens(predict_tokens))
+```{.python .input}
+@dataclass
+class BeamSearchNode:
+    state: tuple
+    previous: 'BeamSearchNode | None'
+    token: int
+    log_prob: float
+    length: int
+
+    def score(self):
+        return self.log_prob / max(1, self.length)
 ```
 
-Try several examples:
+We keep completed candidates without expanding them and stop when all
+remaining candidates end in `<eos>` or we reach `num_steps`. In either
+case, we trace the best path back to the start. A beam width of 1 gives
+greedy search.
 
-```{.python .input  n=204}
-#@tab mxnet
+```{.python .input}
+@torch.no_grad()
+def predict_s2s_ch9_beam(model, src_sentence, src_vocab, tgt_vocab, num_steps,
+                         beam_width, device):
+    model.eval()
+    tokens = d2l.preprocess_nmt(src_sentence).split()
+    X, valid_len = d2l.build_array_nmt([tokens], src_vocab, num_steps)
+    enc_outputs = model.encoder(X.to(device), valid_len)
+    state = model.decoder.init_state(enc_outputs, valid_len)
+    bos, eos, pad = tgt_vocab[['<bos>', '<eos>', '<pad>']]
+    beam = [BeamSearchNode(state, None, bos, 0.0, 0)]
+    for _ in range(num_steps):
+        candidates = []
+        for node in beam:
+            if node.token == eos:
+                candidates.append(node)
+                continue
+            dec_X = torch.tensor([[node.token]], device=device)
+            logits, state = model.decoder(dec_X, node.state)
+            log_probs = F.log_softmax(logits[0, 0], dim=0)
+            log_probs[[bos, pad]] = -torch.inf
+            values, indices = log_probs.topk(min(beam_width, len(tgt_vocab) - 2))
+            for log_p, token in zip(values.tolist(), indices.tolist()):
+                candidates.append(BeamSearchNode(
+                    state, node, token, node.log_prob + log_p, node.length + 1))
+        beam = sorted(candidates, key=BeamSearchNode.score, reverse=True)[:beam_width]
+        if all(node.token == eos for node in beam):
+            break
+    node = beam[0]
+    words = []
+    while node.previous is not None:
+        if node.token != eos:
+            words.append(tgt_vocab.idx_to_token[node.token])
+        node = node.previous
+    return ' '.join(reversed(words))
+```
+
+Compare greedy search with a beam of three candidates.
+
+```{.python .input}
 for sentence in ['Go .', 'Wow !', "I'm OK .", 'I won !']:
-    print(sentence + ' => ' + predict_s2s_ch9_beam(
-        model, sentence, src_vocab, tgt_vocab, num_steps, 3, ctx))
+    for width in (1, 3):
+        translation = predict_s2s_ch9_beam(
+            model, sentence, src_vocab, tgt_vocab, num_steps, width, device)
+        print(f'{sentence} => {translation} (beam width {width})')
 ```
 
 ## Summary
 
-* The sequence to sequence (seq2seq) model is based on the encoder-decoder architecture to generate a sequence output from a sequence input.
-* We use multiple LSTM layers for both the encoder and the decoder.
-
+* A seq2seq model uses an encoder and a decoder to generate an output
+  sequence from an input sequence.
+* With multilayer LSTMs, the encoder passes both hidden states and memory
+  cells to the decoder.
+* Teacher forcing uses the previous target token during training. Greedy
+  and beam search use the model's predictions instead.
 
 ## Exercises
 
-1. Can you think of other use cases of seq2seq besides neural machine translation?
-1. What if the input sequence in the example of this section is longer?
-1. If we do not use the `SequenceMask` in the loss function, what may happen?
+1. What are some uses of seq2seq besides neural machine translation?
+1. What happens if an input sequence is longer than `num_steps`?
+1. What might happen if we do not mask the padding tokens in the loss?
 
-
-## [Discussions](https://discuss.mxnet.io/t/4357)
-
-![](../img/qr_seq2seq.svg)
+## [Discussions](https://discuss.d2l.ai/t/1062)

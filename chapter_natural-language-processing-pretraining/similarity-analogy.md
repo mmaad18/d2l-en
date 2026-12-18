@@ -19,17 +19,8 @@ from large corpora in a straightforward way,
 let's apply them
 in the word similarity and analogy tasks.
 
-```{.python .input}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-import os
-
-npx.set_np()
-```
 
 ```{.python .input}
-#@tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
@@ -45,7 +36,6 @@ Here we consider one English version (300-dimensional "wiki.en") that can be dow
 [fastText website](https://fasttext.cc/).
 
 ```{.python .input}
-#@tab all
 #@save
 d2l.DATA_HUB['glove.6b.50d'] = (d2l.DATA_URL + 'glove.6B.50d.zip',
                                 '0b8703943ccdb6eb788e6f091b8946e82231bc4d')
@@ -66,7 +56,6 @@ d2l.DATA_HUB['wiki.en'] = (d2l.DATA_URL + 'wiki.en.zip',
 To load these pretrained GloVe and fastText embeddings, we define the following `TokenEmbedding` class.
 
 ```{.python .input}
-#@tab all
 #@save
 class TokenEmbedding:
     """Token Embedding."""
@@ -111,21 +100,18 @@ the specified embedding file has to be downloaded if it
 was not yet.
 
 ```{.python .input}
-#@tab all
 glove_6b50d = TokenEmbedding('glove.6b.50d')
 ```
 
 Output the vocabulary size. The vocabulary contains 400000 words (tokens) and a special unknown token.
 
 ```{.python .input}
-#@tab all
 len(glove_6b50d)
 ```
 
 We can get the index of a word in the vocabulary, and vice versa.
 
 ```{.python .input}
-#@tab all
 glove_6b50d.token_to_idx['beautiful'], glove_6b50d.idx_to_token[3367]
 ```
 
@@ -147,18 +133,8 @@ word vectors,
 we implement the following `knn`
 ($k$-nearest neighbors) function.
 
-```{.python .input}
-#@tab mxnet
-def knn(W, x, k):
-    # Add 1e-9 for numerical stability
-    cos = np.dot(W, x.reshape(-1,)) / (
-        np.sqrt(np.sum(W * W, axis=1) + 1e-9) * np.sqrt((x * x).sum()))
-    topk = npx.topk(cos, k=k, ret_typ='indices')
-    return topk, [cos[int(i)] for i in topk]
-```
 
 ```{.python .input}
-#@tab pytorch
 def knn(W, x, k):
     # Add 1e-9 for numerical stability
     cos = torch.mv(W, x.reshape(-1,)) / (
@@ -174,7 +150,6 @@ using the pretrained word vectors
 from the `TokenEmbedding` instance `embed`.
 
 ```{.python .input}
-#@tab all
 def get_similar_tokens(query_token, k, embed):
     topk, cos = knn(embed.idx_to_vec, embed[[query_token]], k + 1)
     for i, c in zip(topk[1:], cos[1:]):  # Exclude the input word
@@ -190,7 +165,6 @@ three most semantically similar words
 to word "chip".
 
 ```{.python .input}
-#@tab all
 get_similar_tokens('chip', 3, glove_6b50d)
 ```
 
@@ -198,12 +172,10 @@ Below outputs similar words
 to "baby" and "beautiful".
 
 ```{.python .input}
-#@tab all
 get_similar_tokens('baby', 3, glove_6b50d)
 ```
 
 ```{.python .input}
-#@tab all
 get_similar_tokens('beautiful', 3, glove_6b50d)
 ```
 
@@ -228,7 +200,6 @@ whose vector is most similar
 to the result of $\textrm{vec}(c)+\textrm{vec}(b)-\textrm{vec}(a)$.
 
 ```{.python .input}
-#@tab all
 def get_analogy(token_a, token_b, token_c, embed):
     vecs = embed[[token_a, token_b, token_c]]
     x = vecs[1] - vecs[0] + vecs[2]
@@ -239,7 +210,6 @@ def get_analogy(token_a, token_b, token_c, embed):
 Let's verify the "male-female" analogy using the loaded word vectors.
 
 ```{.python .input}
-#@tab all
 get_analogy('man', 'woman', 'son', glove_6b50d)
 ```
 
@@ -250,7 +220,6 @@ This demonstrates
 semantics in the pretrained word vectors.
 
 ```{.python .input}
-#@tab all
 get_analogy('beijing', 'china', 'tokyo', glove_6b50d)
 ```
 
@@ -262,7 +231,6 @@ we can see that the pretrained word vectors
 may capture the syntactic information.
 
 ```{.python .input}
-#@tab all
 get_analogy('bad', 'worst', 'big', glove_6b50d)
 ```
 
@@ -272,7 +240,6 @@ we can test the syntax using the
 "present tense-past tense" analogy: “do”:“did”::“go”:“went”.
 
 ```{.python .input}
-#@tab all
 get_analogy('do', 'did', 'go', glove_6b50d)
 ```
 
@@ -287,10 +254,5 @@ get_analogy('do', 'did', 'go', glove_6b50d)
 1. Test the fastText results using `TokenEmbedding('wiki.en')`.
 1. When the vocabulary is extremely large, how can we find similar words or complete a word analogy faster?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/387)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1336)
-:end_tab:

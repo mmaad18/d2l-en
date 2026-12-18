@@ -32,88 +32,56 @@ where $\sigma$ is the sigmoid function. The architecture of DeepFM is illustrate
 
 It is worth noting that DeepFM is not the only way to combine deep neural networks with FM. We can also add nonlinear layers over the feature interactions :cite:`He.Chua.2017`.
 
-```{.python .input  n=2}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import init, gluon, np, npx
-from mxnet.gluon import nn
-import os
-
-npx.set_np()
+```{.python .input}
+import torch
+from torch import nn
+from d2l import torch as d2l
 ```
 
 ## Implementation of DeepFM
-The implementation of DeepFM is similar to that of FM. We keep the FM part unchanged and use an MLP block with `relu` as the activation function. Dropout is also used to regularize the model. The number of neurons of the MLP can be adjusted with the `mlp_dims` hyperparameter.
+We extend `FM` with an MLP whose hidden layer widths are given by `mlp_dims`. Each hidden layer uses ReLU and dropout. We look up the embeddings once, pass them to both branches, and apply the sigmoid only after adding the two scores.
 
-```{.python .input  n=2}
-#@tab mxnet
-class DeepFM(nn.Block):
+```{.python .input}
+class DeepFM(d2l.FM):
     def __init__(self, field_dims, num_factors, mlp_dims, drop_rate=0.1):
-        super(DeepFM, self).__init__()
-        num_inputs = int(sum(field_dims))
-        self.embedding = nn.Embedding(num_inputs, num_factors)
-        self.fc = nn.Embedding(num_inputs, 1)
-        self.linear_layer = nn.Dense(1, use_bias=True)
-        input_dim = self.embed_output_dim = len(field_dims) * num_factors
-        self.mlp = nn.Sequential()
+        super().__init__(field_dims, num_factors)
+        input_dim = len(field_dims) * num_factors
+        layers = []
         for dim in mlp_dims:
-            self.mlp.add(nn.Dense(dim, 'relu', True, in_units=input_dim))
-            self.mlp.add(nn.Dropout(rate=drop_rate))
+            layers.extend([nn.Linear(input_dim, dim), nn.ReLU(),
+                           nn.Dropout(drop_rate)])
             input_dim = dim
-        self.mlp.add(nn.Dense(in_units=input_dim, units=1))
+        layers.append(nn.Linear(input_dim, 1))
+        self.mlp = nn.Sequential(*layers).apply(d2l.init_cnn)
 
     def forward(self, x):
-        embed_x = self.embedding(x)
-        square_of_sum = np.sum(embed_x, axis=1) ** 2
-        sum_of_square = np.sum(embed_x ** 2, axis=1)
-        inputs = np.reshape(embed_x, (-1, self.embed_output_dim))
-        x = self.linear_layer(self.fc(x).sum(1)) \
-            + 0.5 * (square_of_sum - sum_of_square).sum(1, keepdims=True) \
-            + self.mlp(inputs)
-        x = npx.sigmoid(x)
-        return x
+        embeddings = self.embedding(x)
+        fm = self.fm_score(x, embeddings)
+        deep = self.mlp(embeddings.flatten(1))
+        return torch.sigmoid(fm + deep)
 ```
 
 ## Training and Evaluating the Model
-The data loading process is the same as that of FM. We set the MLP component of DeepFM to a three-layered dense network with the a pyramid structure (30-20-10). All other hyperparameters remain the same as FM.
+We reuse the data loader and training loop from FM. We use 10 latent factors, three hidden layers of decreasing width (30, 20, 10), and a learning rate of 0.01.
 
-```{.python .input  n=4}
-#@tab mxnet
-batch_size = 2048
-data_dir = d2l.download_extract('ctr')
-train_data = d2l.CTRDataset(os.path.join(data_dir, 'train.csv'))
-test_data = d2l.CTRDataset(os.path.join(data_dir, 'test.csv'),
-                           feat_mapper=train_data.feat_mapper,
-                           defaults=train_data.defaults)
-field_dims = train_data.field_dims
-train_iter = gluon.data.DataLoader(
-    train_data, shuffle=True, last_batch='rollover', batch_size=batch_size,
-    num_workers=d2l.get_dataloader_workers())
-test_iter = gluon.data.DataLoader(
-    test_data, shuffle=False, last_batch='rollover', batch_size=batch_size,
-    num_workers=d2l.get_dataloader_workers())
-devices = d2l.try_all_gpus()
+```{.python .input}
+field_dims, train_iter, test_iter = d2l.load_data_ctr(batch_size=2048)
+devices = d2l.try_all_gpus() or [d2l.cpu()]
 net = DeepFM(field_dims, num_factors=10, mlp_dims=[30, 20, 10])
-net.initialize(init.Xavier(), ctx=devices)
-lr, num_epochs, optimizer = 0.01, 30, 'adam'
-trainer = gluon.Trainer(net.collect_params(), optimizer,
-                        {'learning_rate': lr})
-loss = gluon.loss.SigmoidBinaryCrossEntropyLoss()
-d2l.train_ch13(net, train_iter, test_iter, loss, trainer, num_epochs, devices)
+d2l.train_ctr(net, train_iter, test_iter, lr=0.01, num_epochs=30,
+              devices=devices)
 ```
 
-Compared with FM, DeepFM converges faster and achieves better performance.
+Compare the learning curves with those of FM. Does the deep component improve test accuracy, or does it mainly increase training accuracy?
 
 ## Summary
 
 * Integrating neural networks to FM enables it to model complex and high-order interactions.
-* DeepFM outperforms the original FM on the advertising dataset.
+* DeepFM shares feature embeddings between the FM and the MLP so that both contribute to learning the same representations.
 
 ## Exercises
 
 * Vary the structure of the MLP to check its impact on model performance.
 * Change the dataset to Criteo and compare it with the original FM model.
 
-:begin_tab:`mxnet`
 [Discussions](https://discuss.d2l.ai/t/407)
-:end_tab:

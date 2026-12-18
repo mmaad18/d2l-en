@@ -1,9 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(["pytorch"])
-#required_libs("syne-tune[gpsearchers]==0.3.2")
-```
-
 # Asynchronous Random Search
 :label:`sec_rs_async`
 
@@ -232,6 +226,4 @@ modifications.
     3. Compare your new `LocalSearcher` with `RandomSearch` on the `DropoutMLP` benchmark.
 
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12093)
-:end_tab:

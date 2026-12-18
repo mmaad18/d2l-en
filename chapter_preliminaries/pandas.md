@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Data Preprocessing
 :label:`sec_pandas`
 
@@ -34,7 +29,6 @@ and the columns correspond to the number of rooms (`NumRooms`),
 the roof type (`RoofType`), and the price (`Price`).
 
 ```{.python .input}
-%%tab all
 import os
 
 os.makedirs(os.path.join('..', 'data'), exist_ok=True)
@@ -50,7 +44,6 @@ NA,NA,140000''')
 Now let's import `pandas` and load the dataset with `read_csv`.
 
 ```{.python .input}
-%%tab all
 import pandas as pd
 
 data = pd.read_csv(data_file)
@@ -97,7 +90,6 @@ of `RoofType_Slate` and `RoofType_nan` to 1 and 0, respectively.
 The converse holds for a row with a missing `RoofType` value.
 
 ```{.python .input}
-%%tab all
 inputs, targets = data.iloc[:, 0:2], data.iloc[:, 2]
 inputs = pd.get_dummies(inputs, dummy_na=True)
 print(inputs)
@@ -109,7 +101,6 @@ one common heuristic is to
 the mean value of the corresponding column**].
 
 ```{.python .input}
-%%tab all
 inputs = inputs.fillna(inputs.mean())
 print(inputs)
 ```
@@ -119,38 +110,12 @@ print(inputs)
 Now that [**all the entries in `inputs` and `targets` are numerical,
 we can load them into a tensor**] (recall :numref:`sec_ndarray`).
 
-```{.python .input}
-%%tab mxnet
-from mxnet import np
-
-X, y = np.array(inputs.to_numpy(dtype=float)), np.array(targets.to_numpy(dtype=float))
-X, y
-```
 
 ```{.python .input}
-%%tab pytorch
 import torch
 
 X = torch.tensor(inputs.to_numpy(dtype=float))
 y = torch.tensor(targets.to_numpy(dtype=float))
-X, y
-```
-
-```{.python .input}
-%%tab tensorflow
-import tensorflow as tf
-
-X = tf.constant(inputs.to_numpy(dtype=float))
-y = tf.constant(targets.to_numpy(dtype=float))
-X, y
-```
-
-```{.python .input}
-%%tab jax
-from jax import numpy as jnp
-
-X = jnp.array(inputs.to_numpy(dtype=float))
-y = jnp.array(targets.to_numpy(dtype=float))
 X, y
 ```
 
@@ -198,18 +163,5 @@ the type of problems you may need to address.
 1. How would you deal with data that has a very large number of categories? What if the category labels are all unique? Should you include the latter?
 1. What alternatives to pandas can you think of? How about [loading NumPy tensors from a file](https://numpy.org/doc/stable/reference/generated/numpy.load.html)? Check out [Pillow](https://python-pillow.org/), the Python Imaging Library. 
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/28)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/29)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/195)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17967)
-:end_tab:

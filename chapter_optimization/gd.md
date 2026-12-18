@@ -31,32 +31,16 @@ to iterate $x$, the value of function $f(x)$ might decline. Therefore, in gradie
 
 For simplicity we choose the objective function $f(x)=x^2$ to illustrate how to implement gradient descent. Although we know that $x=0$ is the solution to minimize $f(x)$, we still use this simple function to observe how $x$ changes.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import np, npx
-npx.set_np()
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import numpy as np
 import torch
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import numpy as np
-import tensorflow as tf
-```
 
 ```{.python .input}
-#@tab all
 def f(x):  # Objective function
     return x ** 2
 
@@ -67,7 +51,6 @@ def f_grad(x):  # Gradient (derivative) of the objective function
 Next, we use $x=10$ as the initial value and assume $\eta=0.2$. Using gradient descent to iterate $x$ for 10 times we can see that, eventually, the value of $x$ approaches the optimal solution.
 
 ```{.python .input}
-#@tab all
 def gd(eta, f_grad):
     x = 10.0
     results = [x]
@@ -83,7 +66,6 @@ results = gd(0.2, f_grad)
 The progress of optimizing over $x$ can be plotted as follows.
 
 ```{.python .input}
-#@tab all
 def show_trace(results, f):
     n = max(abs(min(results)), abs(max(results)))
     f_line = d2l.arange(-n, n, 0.01)
@@ -100,14 +82,12 @@ show_trace(results, f)
 The learning rate $\eta$ can be set by the algorithm designer. If we use a learning rate that is too small, it will cause $x$ to update very slowly, requiring more iterations to get a better solution. To show what happens in such a case, consider the progress in the same optimization problem for $\eta = 0.05$. As we can see, even after 10 steps we are still very far from the optimal solution.
 
 ```{.python .input}
-#@tab all
 show_trace(gd(0.05, f_grad), f)
 ```
 
 Conversely, if we use an excessively high learning rate, $\left|\eta f'(x)\right|$ might be too large for the first-order Taylor expansion formula. That is, the term $\mathcal{O}(\eta^2 f'^2(x))$ in :eqref:`gd-taylor-2` might become significant. In this case, we cannot guarantee that the iteration of $x$ will be able to lower the value of $f(x)$. For example, when we set the learning rate to $\eta=1.1$, $x$ overshoots the optimal solution $x=0$ and gradually diverges.
 
 ```{.python .input}
-#@tab all
 show_trace(gd(1.1, f_grad), f)
 ```
 
@@ -116,7 +96,6 @@ show_trace(gd(1.1, f_grad), f)
 To illustrate what happens for nonconvex functions consider the case of $f(x) = x \cdot \cos(cx)$ for some constant $c$. This function has infinitely many local minima. Depending on our choice of the learning rate and depending on how well conditioned the problem is, we may end up with one of many solutions. The example below illustrates how an (unrealistically) high learning rate will lead to a poor local minimum.
 
 ```{.python .input}
-#@tab all
 c = d2l.tensor(0.15 * np.pi)
 
 def f(x):  # Objective function
@@ -148,7 +127,6 @@ To see how the algorithm behaves in practice let's construct an objective functi
 To begin with, we need two more helper functions. The first uses an update function and applies it 20 times to the initial value. The second helper visualizes the trajectory of $\mathbf{x}$.
 
 ```{.python .input}
-#@tab all
 def train_2d(trainer, steps=20, f_grad=None):  #@save
     """Optimize a 2D objective function with a customized trainer."""
     # `s1` and `s2` are internal state variables that will be used in Momentum, adagrad, RMSProp
@@ -165,34 +143,6 @@ def train_2d(trainer, steps=20, f_grad=None):  #@save
 ```
 
 ```{.python .input}
-#@tab mxnet
-def show_trace_2d(f, results):  #@save
-    """Show the trace of 2D variables during optimization."""
-    d2l.set_figsize()
-    d2l.plt.plot(*zip(*results), '-o', color='#ff7f0e')
-    x1, x2 = d2l.meshgrid(d2l.arange(-55, 1, 1),
-                          d2l.arange(-30, 1, 1))
-    x1, x2 = x1.asnumpy()*0.1, x2.asnumpy()*0.1
-    d2l.plt.contour(x1, x2, f(x1, x2), colors='#1f77b4')
-    d2l.plt.xlabel('x1')
-    d2l.plt.ylabel('x2')
-```
-
-```{.python .input}
-#@tab tensorflow
-def show_trace_2d(f, results):  #@save
-    """Show the trace of 2D variables during optimization."""
-    d2l.set_figsize()
-    d2l.plt.plot(*zip(*results), '-o', color='#ff7f0e')
-    x1, x2 = d2l.meshgrid(d2l.arange(-5.5, 1.0, 0.1),
-                          d2l.arange(-3.0, 1.0, 0.1))
-    d2l.plt.contour(x1, x2, f(x1, x2), colors='#1f77b4')
-    d2l.plt.xlabel('x1')
-    d2l.plt.ylabel('x2')
-```
-
-```{.python .input}
-#@tab pytorch
 def show_trace_2d(f, results):  #@save
     """Show the trace of 2D variables during optimization."""
     d2l.set_figsize()
@@ -207,7 +157,6 @@ def show_trace_2d(f, results):  #@save
 Next, we observe the trajectory of the optimization variable $\mathbf{x}$ for learning rate $\eta = 0.1$. We can see that after 20 steps the value of $\mathbf{x}$ approaches its minimum at $[0, 0]$. Progress is fairly well-behaved albeit rather slow.
 
 ```{.python .input}
-#@tab all
 def f_2d(x1, x2):  # Objective function
     return x1 ** 2 + 2 * x2 ** 2
 
@@ -255,7 +204,6 @@ the global minimum at $x=0$ is reached
 after a few iterations.
 
 ```{.python .input}
-#@tab all
 c = d2l.tensor(0.5)
 
 def f(x):  # Objective function
@@ -284,7 +232,6 @@ That is a fatal flaw of the algorithm.
 Let's see what happens in practice.
 
 ```{.python .input}
-#@tab all
 c = d2l.tensor(0.15 * np.pi)
 
 def f(x):  # Objective function
@@ -303,7 +250,6 @@ This went spectacularly wrong. How can we fix it? One way would be to "fix" the 
 Let's see how this works with a slightly smaller learning rate, say $\eta = 0.5$. As we can see, we have quite an efficient algorithm.
 
 ```{.python .input}
-#@tab all
 show_trace(newton(0.5), f)
 ```
 
@@ -332,8 +278,6 @@ $$\left|e^{(k+1)}\right| \leq c (e^{(k)})^2.$$
 As an aside, optimization researchers call this *linear* convergence, whereas a condition such as $\left|e^{(k+1)}\right| \leq \alpha \left|e^{(k)}\right|$ would be called a *constant* rate of convergence.
 Note that this analysis comes with a number of caveats.
 First, we do not really have much of a guarantee when we will reach the region of rapid convergence. Instead, we only know that once we reach it, convergence will be very quick. Second, this analysis requires that $f$ is well-behaved up to higher-order derivatives. It comes down to ensuring that $f$ does not have any "surprising" properties in terms of how it might change its values.
-
-
 
 ### Preconditioning
 

@@ -19,9 +19,7 @@ If you plan to update a large portion of text or code, then you need to know a l
 
 If you would like to change the code, we recommend that you use the Jupyter Notebook to open these markdown files as described in :numref:`sec_jupyter`, so that you can run and test your changes. Please remember to clear all outputs before submitting your changes since our CI system will execute the sections you updated to generate outputs.
 
-Some sections may support multiple framework implementations.
-If you add a new code block, please use `%%tab` to mark this block on the beginning line. For example,
-`%%tab pytorch` for a PyTorch code block, `%%tab tensorflow` for a TensorFlow code block, or `%%tab all` a shared code block for all implementations. You may refer to the `d2lbook` package for more information.
+Write PyTorch examples directly in Python cells. Mark reusable functions and classes with `#@save` and run `d2lbook build lib` to regenerate `d2l/torch.py`.
 
 ## Submitting Major Changes
 

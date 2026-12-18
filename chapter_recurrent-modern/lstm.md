@@ -41,37 +41,9 @@ in a specific connectivity pattern,
 with the novel inclusion of multiplicative nodes.
 
 ```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-from mxnet.gluon import rnn
-npx.set_np()
-```
-
-```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
 ```
 
 ## Gated Memory Cell
@@ -233,8 +205,6 @@ to values close to 1. :numref:`fig_lstm_3` has a graphical illustration of the d
 ![Computing the hidden state in an LSTM model.](../img/lstm-3.svg)
 :label:`fig_lstm_3`
 
-
-
 ## Implementation from Scratch
 
 Now let's implement an LSTM from scratch.
@@ -251,94 +221,36 @@ with 0.01 standard deviation,
 and we set the biases to 0.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 class LSTMScratch(d2l.Module):
     def __init__(self, num_inputs, num_hiddens, sigma=0.01):
         super().__init__()
         self.save_hyperparameters()
 
-        if tab.selected('mxnet'):
-            init_weight = lambda *shape: d2l.randn(*shape) * sigma
-            triple = lambda: (init_weight(num_inputs, num_hiddens),
-                              init_weight(num_hiddens, num_hiddens),
-                              d2l.zeros(num_hiddens))
-        if tab.selected('pytorch'):
-            init_weight = lambda *shape: nn.Parameter(d2l.randn(*shape) * sigma)
-            triple = lambda: (init_weight(num_inputs, num_hiddens),
-                              init_weight(num_hiddens, num_hiddens),
-                              nn.Parameter(d2l.zeros(num_hiddens)))
-        if tab.selected('tensorflow'):
-            init_weight = lambda *shape: tf.Variable(d2l.normal(shape) * sigma)
-            triple = lambda: (init_weight(num_inputs, num_hiddens),
-                              init_weight(num_hiddens, num_hiddens),
-                              tf.Variable(d2l.zeros(num_hiddens)))
-
+        init_weight = lambda *shape: nn.Parameter(d2l.randn(*shape) * sigma)
+        triple = lambda: (init_weight(num_inputs, num_hiddens),
+                          init_weight(num_hiddens, num_hiddens),
+                          nn.Parameter(d2l.zeros(num_hiddens)))
         self.W_xi, self.W_hi, self.b_i = triple()  # Input gate
         self.W_xf, self.W_hf, self.b_f = triple()  # Forget gate
         self.W_xo, self.W_ho, self.b_o = triple()  # Output gate
         self.W_xc, self.W_hc, self.b_c = triple()  # Input node
 ```
 
-```{.python .input}
-%%tab jax
-class LSTMScratch(d2l.Module):
-    num_inputs: int
-    num_hiddens: int
-    sigma: float = 0.01
 
-    def setup(self):
-        init_weight = lambda name, shape: self.param(name,
-                                                     nn.initializers.normal(self.sigma),
-                                                     shape)
-        triple = lambda name : (
-            init_weight(f'W_x{name}', (self.num_inputs, self.num_hiddens)),
-            init_weight(f'W_h{name}', (self.num_hiddens, self.num_hiddens)),
-            self.param(f'b_{name}', nn.initializers.zeros, (self.num_hiddens)))
-
-        self.W_xi, self.W_hi, self.b_i = triple('i')  # Input gate
-        self.W_xf, self.W_hf, self.b_f = triple('f')  # Forget gate
-        self.W_xo, self.W_ho, self.b_o = triple('o')  # Output gate
-        self.W_xc, self.W_hc, self.b_c = triple('c')  # Input node
-```
-
-:begin_tab:`pytorch, mxnet, tensorflow`
 [**The actual model**] is defined as described above,
 consisting of three gates and an input node. 
 Note that only the hidden state is passed to the output layer.
-:end_tab:
 
-:begin_tab:`jax`
-[**The actual model**] is defined as described above,
-consisting of three gates and an input node. 
-Note that only the hidden state is passed to the output layer.
-A long for-loop in the `forward` method will result in an extremely long
-JIT compilation time for the first run. As a solution to this, instead
-of using a for-loop to update the state with every time step,
-JAX has `jax.lax.scan` utility transformation to achieve the same behavior.
-It takes in an initial state called `carry` and an `inputs` array which
-is scanned on its leading axis. The `scan` transformation ultimately
-returns the final state and the stacked outputs as expected.
-:end_tab:
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(LSTMScratch)
 def forward(self, inputs, H_C=None):
     if H_C is None:
         # Initial state with shape: (batch_size, num_hiddens)
-        if tab.selected('mxnet'):
-            H = d2l.zeros((inputs.shape[1], self.num_hiddens),
-                          ctx=inputs.ctx)
-            C = d2l.zeros((inputs.shape[1], self.num_hiddens),
-                          ctx=inputs.ctx)
-        if tab.selected('pytorch'):
-            H = d2l.zeros((inputs.shape[1], self.num_hiddens),
-                          device=inputs.device)
-            C = d2l.zeros((inputs.shape[1], self.num_hiddens),
-                          device=inputs.device)
-        if tab.selected('tensorflow'):
-            H = d2l.zeros((inputs.shape[1], self.num_hiddens))
-            C = d2l.zeros((inputs.shape[1], self.num_hiddens))
+        H = d2l.zeros((inputs.shape[1], self.num_hiddens),
+                      device=inputs.device)
+        C = d2l.zeros((inputs.shape[1], self.num_hiddens),
+                      device=inputs.device)
     else:
         H, C = H_C
     outputs = []
@@ -357,54 +269,16 @@ def forward(self, inputs, H_C=None):
     return outputs, (H, C)
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(LSTMScratch)
-def forward(self, inputs, H_C=None):
-    # Use lax.scan primitive instead of looping over the
-    # inputs, since scan saves time in jit compilation.
-    def scan_fn(carry, X):
-        H, C = carry
-        I = d2l.sigmoid(d2l.matmul(X, self.W_xi) + (
-            d2l.matmul(H, self.W_hi)) + self.b_i)
-        F = d2l.sigmoid(d2l.matmul(X, self.W_xf) +
-                        d2l.matmul(H, self.W_hf) + self.b_f)
-        O = d2l.sigmoid(d2l.matmul(X, self.W_xo) +
-                        d2l.matmul(H, self.W_ho) + self.b_o)
-        C_tilde = d2l.tanh(d2l.matmul(X, self.W_xc) +
-                           d2l.matmul(H, self.W_hc) + self.b_c)
-        C = F * C + I * C_tilde
-        H = O * d2l.tanh(C)
-        return (H, C), H  # return carry, y
-
-    if H_C is None:
-        batch_size = inputs.shape[1]
-        carry = jnp.zeros((batch_size, self.num_hiddens)), \
-                jnp.zeros((batch_size, self.num_hiddens))
-    else:
-        carry = H_C
-
-    # scan takes the scan_fn, initial carry state, xs with leading axis to be scanned
-    carry, outputs = jax.lax.scan(scan_fn, carry, inputs)
-    return outputs, carry
-```
 
 ### [**Training**] and Prediction
 
 Let's train an LSTM model by instantiating the `RNNLMScratch` class from :numref:`sec_rnn-scratch`.
 
 ```{.python .input}
-%%tab all
 data = d2l.TimeMachine(batch_size=1024, num_steps=32)
-if tab.selected('mxnet', 'pytorch', 'jax'):
-    lstm = LSTMScratch(num_inputs=len(data.vocab), num_hiddens=32)
-    model = d2l.RNNLMScratch(lstm, vocab_size=len(data.vocab), lr=4)
-    trainer = d2l.Trainer(max_epochs=50, gradient_clip_val=1, num_gpus=1)
-if tab.selected('tensorflow'):
-    with d2l.try_gpu():
-        lstm = LSTMScratch(num_inputs=len(data.vocab), num_hiddens=32)
-        model = d2l.RNNLMScratch(lstm, vocab_size=len(data.vocab), lr=4)
-    trainer = d2l.Trainer(max_epochs=50, gradient_clip_val=1)
+lstm = LSTMScratch(num_inputs=len(data.vocab), num_hiddens=32)
+model = d2l.RNNLMScratch(lstm, vocab_size=len(data.vocab), lr=4)
+trainer = d2l.Trainer(max_epochs=50, gradient_clip_val=1, num_gpus=1)
 trainer.fit(model, data)
 ```
 
@@ -418,22 +292,8 @@ The code is significantly faster as it uses
 compiled operators rather than Python
 for many details that we spelled out before.
 
-```{.python .input}
-%%tab mxnet
-class LSTM(d2l.RNN):
-    def __init__(self, num_hiddens):
-        d2l.Module.__init__(self)
-        self.save_hyperparameters()
-        self.rnn = rnn.LSTM(num_hiddens)
-
-    def forward(self, inputs, H_C=None):
-        if H_C is None: H_C = self.rnn.begin_state(
-            inputs.shape[1], ctx=inputs.ctx)
-        return self.rnn(inputs, H_C)
-```
 
 ```{.python .input}
-%%tab pytorch
 class LSTM(d2l.RNN):
     def __init__(self, num_inputs, num_hiddens):
         d2l.Module.__init__(self)
@@ -445,67 +305,13 @@ class LSTM(d2l.RNN):
 ```
 
 ```{.python .input}
-%%tab tensorflow
-class LSTM(d2l.RNN):
-    def __init__(self, num_hiddens):
-        d2l.Module.__init__(self)
-        self.save_hyperparameters()
-        self.rnn = tf.keras.layers.LSTM(
-                num_hiddens, return_sequences=True,
-                return_state=True, time_major=True)
-
-    def forward(self, inputs, H_C=None):
-        outputs, *H_C = self.rnn(inputs, H_C)
-        return outputs, H_C
-```
-
-```{.python .input}
-%%tab jax
-class LSTM(d2l.RNN):
-    num_hiddens: int
-
-    @nn.compact
-    def __call__(self, inputs, H_C=None, training=False):
-        if H_C is None:
-            batch_size = inputs.shape[1]
-            H_C = nn.OptimizedLSTMCell.initialize_carry(jax.random.PRNGKey(0),
-                                                        (batch_size,),
-                                                        self.num_hiddens)
-
-        LSTM = nn.scan(nn.OptimizedLSTMCell, variable_broadcast="params",
-                       in_axes=0, out_axes=0, split_rngs={"params": False})
-
-        H_C, outputs = LSTM()(H_C, inputs)
-        return outputs, H_C
-```
-
-```{.python .input}
-%%tab all
-if tab.selected('pytorch'):
-    lstm = LSTM(num_inputs=len(data.vocab), num_hiddens=32)
-if tab.selected('mxnet', 'tensorflow', 'jax'):
-    lstm = LSTM(num_hiddens=32)
-if tab.selected('mxnet', 'pytorch', 'jax'):
-    model = d2l.RNNLM(lstm, vocab_size=len(data.vocab), lr=4)
-if tab.selected('tensorflow'):
-    with d2l.try_gpu():
-        model = d2l.RNNLM(lstm, vocab_size=len(data.vocab), lr=4)
+lstm = LSTM(num_inputs=len(data.vocab), num_hiddens=32)
+model = d2l.RNNLM(lstm, vocab_size=len(data.vocab), lr=4)
 trainer.fit(model, data)
 ```
 
 ```{.python .input}
-%%tab mxnet, pytorch
 model.predict('it has', 20, data.vocab, d2l.try_gpu())
-```
-
-```{.python .input}
-%%tab tensorflow
-model.predict('it has', 20, data.vocab)
-```
-
-```{.python .input}
-%%tab jax
-model.predict('it has', 20, data.vocab, trainer.state.params)
 ```
 
 LSTMs are the prototypical latent variable autoregressive model with nontrivial state control.
@@ -532,8 +338,6 @@ Only the hidden state is passed into the output layer while
 the memory cell internal state remains entirely internal.
 LSTMs can alleviate vanishing and exploding gradients.
 
-
-
 ## Exercises
 
 1. Adjust the hyperparameters and analyze their influence on running time, perplexity, and the output sequence.
@@ -542,18 +346,5 @@ LSTMs can alleviate vanishing and exploding gradients.
 1. Since the candidate memory cell ensures that the value range is between $-1$ and $1$ by  using the $\tanh$ function, why does the hidden state need to use the $\tanh$ function again to ensure that the output value range is between $-1$ and $1$?
 1. Implement an LSTM model for time series prediction rather than character sequence prediction.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/343)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1057)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/3861)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18016)
-:end_tab:

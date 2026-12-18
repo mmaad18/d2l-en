@@ -44,21 +44,8 @@ One nice thing about this example will be that we know the answer going in.  Ind
 
 For our example, the plot of $P(X \mid \theta)$ is as follows:
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import autograd, np, npx
-npx.set_np()
-
-theta = np.arange(0, 1, 0.001)
-p = theta**9 * (1 - theta)**4.
-
-d2l.plot(theta, p, 'theta', 'likelihood')
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
@@ -69,17 +56,6 @@ p = theta**9 * (1 - theta)**4.
 d2l.plot(theta, p, 'theta', 'likelihood')
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import tensorflow as tf
-
-theta = tf.range(0, 1, 0.001)
-p = theta**9 * (1 - theta)**4.
-
-d2l.plot(theta, p, 'theta', 'likelihood')
-```
 
 This has its maximum value somewhere near our expected $9/13 \approx 0.7\ldots$.  To see if it is exactly there, we can turn to calculus.  Notice that at the maximum, the gradient of the function is flat.  Thus, we could find the maximum likelihood estimate :eqref:`eq_max_like` by finding the values of $\theta$ where the derivative is zero, and finding the one that gives the highest probability.  We compute:
 
@@ -124,30 +100,8 @@ $$
 
 This can be written into code, and freely optimized even for billions of coin flips.
 
-```{.python .input}
-#@tab mxnet
-# Set up our data
-n_H = 8675309
-n_T = 256245
-
-# Initialize our paramteres
-theta = np.array(0.5)
-theta.attach_grad()
-
-# Perform gradient descent
-lr = 1e-9
-for iter in range(100):
-    with autograd.record():
-        loss = -(n_H * np.log(theta) + n_T * np.log(1 - theta))
-    loss.backward()
-    theta -= lr * theta.grad
-
-# Check output
-theta, n_H / (n_H + n_T)
-```
 
 ```{.python .input}
-#@tab pytorch
 # Set up our data
 n_H = 8675309
 n_T = 256245
@@ -168,29 +122,8 @@ for iter in range(100):
 theta, n_H / (n_H + n_T)
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Set up our data
-n_H = 8675309
-n_T = 256245
-
-# Initialize our paramteres
-theta = tf.Variable(tf.constant(0.5))
-
-# Perform gradient descent
-lr = 1e-9
-for iter in range(100):
-    with tf.GradientTape() as t:
-        loss = -(n_H * tf.math.log(theta) + n_T * tf.math.log(1 - theta))
-    theta.assign_sub(lr * t.gradient(loss, theta))
-
-# Check output
-theta, n_H / (n_H + n_T)
-```
 
 Numerical convenience is not the only reason why people like to use negative log-likelihoods. There are several other reasons why it is preferable.
-
-
 
 The second reason we consider the log-likelihood is the simplified application of calculus rules. As discussed above, due to independence assumptions, most probabilities we encounter in machine learning are products of individual probabilities.
 
@@ -280,15 +213,4 @@ Thus, we see that the maximum likelihood point of view can operate with continuo
 1. Suppose that you know that a non-negative random variable has density $\alpha e^{-\alpha x}$ for some value $\alpha>0$.  You obtain a single observation from the random variable which is the number $3$.  What is the maximum likelihood estimate for $\alpha$?
 2. Suppose that you have a dataset of samples $\{x_i\}_{i=1}^N$ drawn from a Gaussian with unknown mean, but variance $1$.  What is the maximum likelihood estimate for the mean?
 
-
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/416)
-:end_tab:
-
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1096)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1097)
-:end_tab:

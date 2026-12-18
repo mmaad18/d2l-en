@@ -32,70 +32,108 @@ With this reformulation, the model complexity are decreased greatly. Moreover, f
 
 To learn the FM model, we can use the MSE loss for regression task, the cross-entropy loss for classification tasks, and the BPR loss for ranking task. Standard optimizers such as stochastic gradient descent and Adam are viable for optimization.
 
-```{.python .input  n=2}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import init, gluon, np, npx
-from mxnet.gluon import nn
+```{.python .input}
 import os
-
-npx.set_np()
+import torch
+from torch import nn
+from d2l import torch as d2l
 ```
 
 ## Model Implementation
-The following code implement the factorization machines. It is clear to see that FM consists a linear regression block and an efficient feature interaction block. We apply a sigmoid function over the final score since we treat the CTR prediction as a classification task.
+For one-hot features we need only look up the weights and latent vectors of the active entries. We use two embedding tables: `fc` holds one linear weight per feature and `embedding` holds its $k$ latent factors. We add a global bias and the efficient pairwise interaction term. For CTR prediction, the sigmoid of this score is the probability of a click.
 
-```{.python .input  n=2}
-#@tab mxnet
-class FM(nn.Block):
+```{.python .input}
+#@save
+class FM(nn.Module):
     def __init__(self, field_dims, num_factors):
-        super(FM, self).__init__()
+        super().__init__()
         num_inputs = int(sum(field_dims))
         self.embedding = nn.Embedding(num_inputs, num_factors)
         self.fc = nn.Embedding(num_inputs, 1)
-        self.linear_layer = nn.Dense(1, use_bias=True)
+        self.bias = nn.Parameter(torch.zeros(1))
+        nn.init.xavier_uniform_(self.embedding.weight)
+        nn.init.xavier_uniform_(self.fc.weight)
+
+    def fm_score(self, x, embeddings):
+        linear = self.bias + self.fc(x).sum(dim=1)
+        square_of_sum = embeddings.sum(dim=1).square()
+        sum_of_square = embeddings.square().sum(dim=1)
+        interactions = (square_of_sum - sum_of_square).sum(dim=1, keepdim=True)
+        return linear + 0.5 * interactions
 
     def forward(self, x):
-        square_of_sum = np.sum(self.embedding(x), axis=1) ** 2
-        sum_of_square = np.sum(self.embedding(x) ** 2, axis=1)
-        x = self.linear_layer(self.fc(x).sum(1)) \
-            + 0.5 * (square_of_sum - sum_of_square).sum(1, keepdims=True)
-        x = npx.sigmoid(x)
-        return x
+        return torch.sigmoid(self.fm_score(x, self.embedding(x)))
 ```
 
 ## Load the Advertising Dataset
-We use the CTR data wrapper from the last section to load the online advertising dataset.
+We use the CTR data wrapper from the last section. Reusing the training vocabulary ensures that a given index has the same meaning in both datasets.
 
-```{.python .input  n=3}
-#@tab mxnet
-batch_size = 2048
-data_dir = d2l.download_extract('ctr')
-train_data = d2l.CTRDataset(os.path.join(data_dir, 'train.csv'))
-test_data = d2l.CTRDataset(os.path.join(data_dir, 'test.csv'),
-                           feat_mapper=train_data.feat_mapper,
-                           defaults=train_data.defaults)
-train_iter = gluon.data.DataLoader(
-    train_data, shuffle=True, last_batch='rollover', batch_size=batch_size,
-    num_workers=d2l.get_dataloader_workers())
-test_iter = gluon.data.DataLoader(
-    test_data, shuffle=False, last_batch='rollover', batch_size=batch_size,
-    num_workers=d2l.get_dataloader_workers())
+```{.python .input}
+#@save
+def load_data_ctr(batch_size):
+    data_dir = d2l.download_extract('ctr')
+    train_data = d2l.CTRDataset(os.path.join(data_dir, 'train.csv'))
+    test_data = d2l.CTRDataset(os.path.join(data_dir, 'test.csv'),
+                               feat_mapper=train_data.feat_mapper,
+                               defaults=train_data.defaults)
+    train_iter = torch.utils.data.DataLoader(train_data, batch_size,
+                                             shuffle=True)
+    test_iter = torch.utils.data.DataLoader(test_data, batch_size)
+    return train_data.field_dims, train_iter, test_iter
+```
+
+```{.python .input}
+field_dims, train_iter, test_iter = load_data_ctr(batch_size=2048)
 ```
 
 ## Train the Model
-Afterwards, we train the model. The learning rate is set to 0.02 and the embedding size is set to 20 by default. The `Adam` optimizer and the `SigmoidBinaryCrossEntropyLoss` loss are used for model training.
+Each example has just one output probability, so we use binary cross-entropy for training and threshold the probability at 0.5 to measure classification accuracy. We will reuse this training loop for DeepFM.
 
-```{.python .input  n=5}
-#@tab mxnet
-devices = d2l.try_all_gpus()
-net = FM(train_data.field_dims, num_factors=20)
-net.initialize(init.Xavier(), ctx=devices)
-lr, num_epochs, optimizer = 0.02, 30, 'adam'
-trainer = gluon.Trainer(net.collect_params(), optimizer,
-                        {'learning_rate': lr})
-loss = gluon.loss.SigmoidBinaryCrossEntropyLoss()
-d2l.train_ch13(net, train_iter, test_iter, loss, trainer, num_epochs, devices)
+```{.python .input}
+#@save
+def train_ctr(net, train_iter, test_iter, lr, num_epochs, devices):
+    net.to(devices[0])
+    if len(devices) > 1:
+        net = nn.DataParallel(net, device_ids=devices)
+    trainer = torch.optim.Adam(net.parameters(), lr=lr)
+    loss = nn.BCELoss()
+    timer = d2l.Timer()
+    animator = d2l.Animator(xlabel='epoch', xlim=[1, num_epochs],
+                            legend=['train loss', 'train acc', 'test acc'])
+    for epoch in range(num_epochs):
+        net.train()
+        metric = d2l.Accumulator(3)
+        for X, y in train_iter:
+            timer.start()
+            X, y = X.to(devices[0]), y.to(devices[0])
+            trainer.zero_grad()
+            pred = net(X)
+            l = loss(pred, y)
+            l.backward()
+            trainer.step()
+            metric.add(l.item() * len(y), d2l.accuracy(pred >= 0.5, y), len(y))
+            timer.stop()
+        net.eval()
+        correct = 0
+        with torch.no_grad():
+            for X, y in test_iter:
+                pred = net(X.to(devices[0]))
+                correct += d2l.accuracy(pred >= 0.5, y.to(devices[0]))
+        train_l, train_acc = metric[0] / metric[2], metric[1] / metric[2]
+        test_acc = correct / len(test_iter.dataset)
+        animator.add(epoch + 1, (train_l, train_acc, test_acc))
+    print(f'loss {train_l:.3f}, train acc {train_acc:.3f}, '
+          f'test acc {test_acc:.3f}')
+    print(f'{metric[2] * num_epochs / timer.sum():.1f} examples/sec '
+          f'on {devices}')
+```
+
+We set the embedding size to 20 and use Adam with a learning rate of 0.02.
+
+```{.python .input}
+devices = d2l.try_all_gpus() or [d2l.cpu()]
+net = FM(field_dims, num_factors=20)
+train_ctr(net, train_iter, test_iter, lr=0.02, num_epochs=30, devices=devices)
 ```
 
 ## Summary
@@ -108,6 +146,4 @@ d2l.train_ch13(net, train_iter, test_iter, loss, trainer, num_epochs, devices)
 * Can you test FM on other dataset such as Avazu, MovieLens, and Criteo datasets?
 * Vary the embedding size to check its impact on performance, can you observe a similar pattern as that of matrix factorization?
 
-:begin_tab:`mxnet`
 [Discussions](https://discuss.d2l.ai/t/406)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Softmax Regression Implementation from Scratch
 :label:`sec_softmax_scratch`
 
@@ -15,32 +10,10 @@ and reuse the other components
 from our linear regression section,
 including the training loop.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import autograd, np, npx, gluon
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
-from functools import partial
 ```
 
 ## The Softmax
@@ -56,7 +29,6 @@ over elements in the same axis.**]
 The `axis` variable lets us compute row and column sums:
 
 ```{.python .input}
-%%tab all
 X = d2l.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
 d2l.reduce_sum(X, 0, keepdims=True), d2l.reduce_sum(X, 1, keepdims=True)
 ```
@@ -78,7 +50,6 @@ to sum over all possible states in a thermodynamic ensemble.
 The implementation is straightforward:
 
 ```{.python .input}
-%%tab all
 def softmax(X):
     X_exp = d2l.exp(X)
     partition = d2l.reduce_sum(X_exp, 1, keepdims=True)
@@ -90,26 +61,13 @@ into a nonnegative number.
 Each row sums up to 1,**]
 as is required for a probability. Caution: the code above is *not* robust against very large or very small arguments. While it is sufficient to illustrate what is happening, you should *not* use this code verbatim for any serious purpose. Deep learning frameworks have such protections built in and we will be using the built-in softmax going forward.
 
-```{.python .input}
-%%tab mxnet
-X = d2l.rand(2, 5)
-X_prob = softmax(X)
-X_prob, d2l.reduce_sum(X_prob, 1)
-```
 
 ```{.python .input}
-%%tab tensorflow, pytorch
 X = d2l.rand((2, 5))
 X_prob = softmax(X)
 X_prob, d2l.reduce_sum(X_prob, 1)
 ```
 
-```{.python .input}
-%%tab jax
-X = jax.random.uniform(jax.random.PRNGKey(d2l.get_seed()), (2, 5))
-X_prob = softmax(X)
-X_prob, d2l.reduce_sum(X_prob, 1)
-```
 
 ## The Model
 
@@ -140,23 +98,8 @@ we initialize the weights `W`
 with Gaussian noise.
 The biases are initialized as zeros.
 
-```{.python .input}
-%%tab mxnet
-class SoftmaxRegressionScratch(d2l.Classifier):
-    def __init__(self, num_inputs, num_outputs, lr, sigma=0.01):
-        super().__init__()
-        self.save_hyperparameters()
-        self.W = np.random.normal(0, sigma, (num_inputs, num_outputs))
-        self.b = np.zeros(num_outputs)
-        self.W.attach_grad()
-        self.b.attach_grad()
-
-    def collect_params(self):
-        return [self.W, self.b]
-```
 
 ```{.python .input}
-%%tab pytorch
 class SoftmaxRegressionScratch(d2l.Classifier):
     def __init__(self, num_inputs, num_outputs, lr, sigma=0.01):
         super().__init__()
@@ -169,32 +112,6 @@ class SoftmaxRegressionScratch(d2l.Classifier):
         return [self.W, self.b]
 ```
 
-```{.python .input}
-%%tab tensorflow
-class SoftmaxRegressionScratch(d2l.Classifier):
-    def __init__(self, num_inputs, num_outputs, lr, sigma=0.01):
-        super().__init__()
-        self.save_hyperparameters()
-        self.W = tf.random.normal((num_inputs, num_outputs), 0, sigma)
-        self.b = tf.zeros(num_outputs)
-        self.W = tf.Variable(self.W)
-        self.b = tf.Variable(self.b)
-```
-
-```{.python .input}
-%%tab jax
-class SoftmaxRegressionScratch(d2l.Classifier):
-    num_inputs: int
-    num_outputs: int
-    lr: float
-    sigma: float = 0.01
-
-    def setup(self):
-        self.W = self.param('W', nn.initializers.normal(self.sigma),
-                            (self.num_inputs, self.num_outputs))
-        self.b = self.param('b', nn.initializers.zeros, self.num_outputs)
-```
-
 The code below defines how the network
 maps each input to an output.
 Note that we flatten each $28 \times 28$ pixel image in the batch
@@ -202,7 +119,6 @@ into a vector using `reshape`
 before passing the data through our model.
 
 ```{.python .input}
-%%tab all
 @d2l.add_to_class(SoftmaxRegressionScratch)
 def forward(self, X):
     X = d2l.reshape(X, (-1, self.W.shape[0]))
@@ -232,69 +148,29 @@ The correct labels are $0$ and $2$ respectively (i.e., the first and third class
 we can pick out terms efficiently.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 y = d2l.tensor([0, 2])
 y_hat = d2l.tensor([[0.1, 0.3, 0.6], [0.3, 0.2, 0.5]])
 y_hat[[0, 1], y]
 ```
 
-```{.python .input}
-%%tab tensorflow
-y_hat = tf.constant([[0.1, 0.3, 0.6], [0.3, 0.2, 0.5]])
-y = tf.constant([0, 2])
-tf.boolean_mask(y_hat, tf.one_hot(y, depth=y_hat.shape[-1]))
-```
 
-:begin_tab:`pytorch, mxnet, tensorflow`
-Now we can (**implement the cross-entropy loss function**) by averaging over the logarithms of the selected probabilities.
-:end_tab:
-
-:begin_tab:`jax`
 Now we can (**implement the cross-entropy loss function**) by averaging over the logarithms of the selected probabilities.
 
-Note that to make use of `jax.jit` to speed up JAX implementations, and
-to make sure `loss` is a pure function, the `cross_entropy` function is re-defined
-inside the `loss` to avoid usage of any global variables or functions
-which may render the `loss` function impure.
-We refer interested readers to the [JAX documentation](https://jax.readthedocs.io/en/latest/notebooks/Common_Gotchas_in_JAX.html#pure-functions) on `jax.jit` and pure functions.
-:end_tab:
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 def cross_entropy(y_hat, y):
     return -d2l.reduce_mean(d2l.log(y_hat[list(range(len(y_hat))), y]))
 
 cross_entropy(y_hat, y)
 ```
 
-```{.python .input}
-%%tab tensorflow
-def cross_entropy(y_hat, y):
-    return -tf.reduce_mean(tf.math.log(tf.boolean_mask(
-        y_hat, tf.one_hot(y, depth=y_hat.shape[-1]))))
-
-cross_entropy(y_hat, y)
-```
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(SoftmaxRegressionScratch)
 def loss(self, y_hat, y):
     return cross_entropy(y_hat, y)
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(SoftmaxRegressionScratch)
-@partial(jax.jit, static_argnums=(0))
-def loss(self, params, X, y, state):
-    def cross_entropy(y_hat, y):
-        return -d2l.reduce_mean(d2l.log(y_hat[list(range(len(y_hat))), y]))
-    y_hat = state.apply_fn({'params': params}, *X)
-    # The returned empty dictionary is a placeholder for auxiliary data,
-    # which will be used later (e.g., for batch norm)
-    return cross_entropy(y_hat, y), {}
-```
 
 ## Training
 
@@ -319,7 +195,6 @@ reporting validation loss and validation accuracy
 on this split.
 
 ```{.python .input}
-%%tab all
 data = d2l.FashionMNIST(batch_size=256)
 model = SoftmaxRegressionScratch(num_inputs=784, num_outputs=10, lr=0.1)
 trainer = d2l.Trainer(max_epochs=10)
@@ -332,12 +207,8 @@ Now that training is complete,
 our model is ready to [**classify some images.**]
 
 ```{.python .input}
-%%tab all
 X, y = next(iter(data.val_dataloader()))
-if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-    preds = d2l.argmax(model(X), axis=1)
-if tab.selected('jax'):
-    preds = d2l.argmax(model.apply({'params': trainer.state.params}, X), axis=1)
+preds = d2l.argmax(model(X), axis=1)
 preds.shape
 ```
 
@@ -348,7 +219,6 @@ with the predictions from the model
 (second line of text output).
 
 ```{.python .input}
-%%tab all
 wrong = d2l.astype(preds, y.dtype) != y
 X, y, preds = X[wrong], y[wrong], preds[wrong]
 labels = [a+'\n'+b for a, b in zip(
@@ -384,19 +254,4 @@ much more efficiently.
     1. Plot how the validation loss changes as you change the learning rate.
     1. Do the validation and training loss change as you change the minibatch size? How large or small do you need to go before you see an effect?
 
-
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/50)
-:end_tab:
-
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/51)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/225)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17982)
-:end_tab:

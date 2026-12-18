@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Networks Using Blocks (VGG)
 :label:`sec_vgg`
 
@@ -31,32 +26,11 @@ in their eponymously-named *VGG* network :cite:`Simonyan.Zisserman.2014`.
 It is easy to implement these repeated structures in code
 with any modern deep learning framework by using loops and subroutines.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx, init
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-import tensorflow as tf
-from d2l import tensorflow as d2l
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
 ```
 
 ## (**VGG Blocks**)
@@ -94,19 +68,8 @@ The function below takes two arguments,
 corresponding to the number of convolutional layers `num_convs`
 and the number of output channels `num_channels`.
 
-```{.python .input  n=2}
-%%tab mxnet
-def vgg_block(num_convs, num_channels):
-    blk = nn.Sequential()
-    for _ in range(num_convs):
-        blk.add(nn.Conv2D(num_channels, kernel_size=3,
-                          padding=1, activation='relu'))
-    blk.add(nn.MaxPool2D(pool_size=2, strides=2))
-    return blk
-```
 
 ```{.python .input  n=3}
-%%tab pytorch
 def vgg_block(num_convs, out_channels):
     layers = []
     for _ in range(num_convs):
@@ -114,29 +77,6 @@ def vgg_block(num_convs, out_channels):
         layers.append(nn.ReLU())
     layers.append(nn.MaxPool2d(kernel_size=2,stride=2))
     return nn.Sequential(*layers)
-```
-
-```{.python .input  n=4}
-%%tab tensorflow
-def vgg_block(num_convs, num_channels):
-    blk = tf.keras.models.Sequential()
-    for _ in range(num_convs):
-        blk.add(
-            tf.keras.layers.Conv2D(num_channels, kernel_size=3,
-                                   padding='same', activation='relu'))
-    blk.add(tf.keras.layers.MaxPool2D(pool_size=2, strides=2))
-    return blk
-```
-
-```{.python .input}
-%%tab jax
-def vgg_block(num_convs, out_channels):
-    layers = []
-    for _ in range(num_convs):
-        layers.append(nn.Conv(out_channels, kernel_size=(3, 3), padding=(1, 1)))
-        layers.append(nn.relu)
-    layers.append(lambda x: nn.max_pool(x, window_shape=(2, 2), strides=(2, 2)))
-    return nn.Sequential(layers)
 ```
 
 ## [**VGG Network**]
@@ -167,65 +107,21 @@ the `vgg_block` function. As such, VGG defines a *family* of networks rather tha
 a specific manifestation. To build a specific network we simply iterate over `arch` to compose the blocks.
 
 ```{.python .input  n=5}
-%%tab pytorch, mxnet, tensorflow
 class VGG(d2l.Classifier):
     def __init__(self, arch, lr=0.1, num_classes=10):
         super().__init__()
         self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.net = nn.Sequential()
-            for (num_convs, num_channels) in arch:
-                self.net.add(vgg_block(num_convs, num_channels))
-            self.net.add(nn.Dense(4096, activation='relu'), nn.Dropout(0.5),
-                         nn.Dense(4096, activation='relu'), nn.Dropout(0.5),
-                         nn.Dense(num_classes))
-            self.net.initialize(init.Xavier())
-        if tab.selected('pytorch'):
-            conv_blks = []
-            for (num_convs, out_channels) in arch:
-                conv_blks.append(vgg_block(num_convs, out_channels))
-            self.net = nn.Sequential(
-                *conv_blks, nn.Flatten(),
-                nn.LazyLinear(4096), nn.ReLU(), nn.Dropout(0.5),
-                nn.LazyLinear(4096), nn.ReLU(), nn.Dropout(0.5),
-                nn.LazyLinear(num_classes))
-            self.net.apply(d2l.init_cnn)
-        if tab.selected('tensorflow'):
-            self.net = tf.keras.models.Sequential()
-            for (num_convs, num_channels) in arch:
-                self.net.add(vgg_block(num_convs, num_channels))
-            self.net.add(
-                tf.keras.models.Sequential([
-                tf.keras.layers.Flatten(),
-                tf.keras.layers.Dense(4096, activation='relu'),
-                tf.keras.layers.Dropout(0.5),
-                tf.keras.layers.Dense(4096, activation='relu'),
-                tf.keras.layers.Dropout(0.5),
-                tf.keras.layers.Dense(num_classes)]))
-```
-
-```{.python .input  n=5}
-%%tab jax
-class VGG(d2l.Classifier):
-    arch: list
-    lr: float = 0.1
-    num_classes: int = 10
-    training: bool = True
-
-    def setup(self):
         conv_blks = []
-        for (num_convs, out_channels) in self.arch:
+        for (num_convs, out_channels) in arch:
             conv_blks.append(vgg_block(num_convs, out_channels))
-
-        self.net = nn.Sequential([
-            *conv_blks,
-            lambda x: x.reshape((x.shape[0], -1)),  # flatten
-            nn.Dense(4096), nn.relu,
-            nn.Dropout(0.5, deterministic=not self.training),
-            nn.Dense(4096), nn.relu,
-            nn.Dropout(0.5, deterministic=not self.training),
-            nn.Dense(self.num_classes)])
+        self.net = nn.Sequential(
+            *conv_blks, nn.Flatten(),
+            nn.LazyLinear(4096), nn.ReLU(), nn.Dropout(0.5),
+            nn.LazyLinear(4096), nn.ReLU(), nn.Dropout(0.5),
+            nn.LazyLinear(num_classes))
+        self.net.apply(d2l.init_cnn)
 ```
+
 
 The original VGG network had five convolutional blocks,
 among which the first two have one convolutional layer each
@@ -237,21 +133,8 @@ Since this network uses eight convolutional layers
 and three fully connected layers, it is often called VGG-11.
 
 ```{.python .input  n=6}
-%%tab pytorch, mxnet
 VGG(arch=((1, 64), (1, 128), (2, 256), (2, 512), (2, 512))).layer_summary(
     (1, 1, 224, 224))
-```
-
-```{.python .input  n=7}
-%%tab tensorflow
-VGG(arch=((1, 64), (1, 128), (2, 256), (2, 512), (2, 512))).layer_summary(
-    (1, 224, 224, 1))
-```
-
-```{.python .input}
-%%tab jax
-VGG(arch=((1, 64), (1, 128), (2, 256), (2, 512), (2, 512)),
-    training=False).layer_summary((1, 224, 224, 1))
 ```
 
 As you can see, we halve height and width at each block,
@@ -272,23 +155,13 @@ Again observe the close match between validation and training loss,
 suggesting only a small amount of overfitting.
 
 ```{.python .input  n=8}
-%%tab mxnet, pytorch, jax
 model = VGG(arch=((1, 16), (1, 32), (2, 64), (2, 128), (2, 128)), lr=0.01)
 trainer = d2l.Trainer(max_epochs=10, num_gpus=1)
 data = d2l.FashionMNIST(batch_size=128, resize=(224, 224))
-if tab.selected('pytorch'):
-    model.apply_init([next(iter(data.get_dataloader(True)))[0]], d2l.init_cnn)
+model.apply_init([next(iter(data.get_dataloader(True)))[0]], d2l.init_cnn)
 trainer.fit(model, data)
 ```
 
-```{.python .input  n=9}
-%%tab tensorflow
-trainer = d2l.Trainer(max_epochs=10)
-data = d2l.FashionMNIST(batch_size=128, resize=(224, 224))
-with d2l.try_gpu():
-    model = VGG(arch=((1, 16), (1, 32), (2, 64), (2, 128), (2, 128)), lr=0.01)
-    trainer.fit(model, data)
-```
 
 ## Summary
 
@@ -307,18 +180,5 @@ More recently ParNet :cite:`Goyal.Bochkovskiy.Deng.ea.2021` demonstrated that it
 1. Use Table 1 in the VGG paper :cite:`Simonyan.Zisserman.2014` to construct other common models, such as VGG-16 or VGG-19.
 1. Upsampling the resolution in Fashion-MNIST eight-fold from $28 \times 28$ to $224 \times 224$ dimensions is very wasteful. Try modifying the network architecture and resolution conversion, e.g., to 56 or to 84 dimensions for its input instead. Can you do so without reducing the accuracy of the network? Consult the VGG paper :cite:`Simonyan.Zisserman.2014` for ideas on adding more nonlinearities prior to downsampling.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/77)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/78)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/277)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18002)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Designing Convolution Network Architectures
 :label:`sec_cnn-design`
 
@@ -32,33 +27,12 @@ is a single network instance. EfficientNets are a notable outcome of this search
 
 In the following we discuss an idea that is quite different to the quest for the *single best network*. It is computationally relatively inexpensive, it leads to scientific insights on the way, and it is quite effective in terms of the quality of outcomes. Let's review the strategy by :citet:`Radosavovic.Kosaraju.Girshick.ea.2020` to *design network design spaces*. The strategy combines the strength of manual design and NAS. It accomplishes this by operating on *distributions of networks* and optimizing the distributions in a way to obtain good performance for entire families of networks. The outcome of it are *RegNets*, specifically RegNetX and RegNetY, plus a range of guiding principles for the design of performant CNNs.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx, init
-from mxnet.gluon import nn
-
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
 from torch.nn import functional as F
-```
-
-```{.python .input}
-%%tab tensorflow
-import tensorflow as tf
-from d2l import tensorflow as d2l
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
 ```
 
 ## The AnyNet Design Space
@@ -82,18 +56,8 @@ As such, with bottleneck ratio $k_i \geq 1$ we afford some number of channels, $
 This seemingly generic design space provides us nonetheless with many parameters: we can set the block width (number of channels) $c_0, \ldots c_4$, the depth (number of blocks) per stage $d_1, \ldots d_4$, the bottleneck ratios $k_1, \ldots k_4$, and the group widths (numbers of groups) $g_1, \ldots g_4$. 
 In total this adds up to 17 parameters, resulting in an unreasonably large number of configurations that would warrant exploring. We need some tools to reduce this huge design space effectively. This is where the conceptual beauty of design spaces comes in. Before we do so, let's implement the generic design first.
 
-```{.python .input}
-%%tab mxnet
-class AnyNet(d2l.Classifier):
-    def stem(self, num_channels):
-        net = nn.Sequential()
-        net.add(nn.Conv2D(num_channels, kernel_size=3, padding=1, strides=2),
-                nn.BatchNorm(), nn.Activation('relu'))
-        return net
-```
 
 ```{.python .input}
-%%tab pytorch
 class AnyNet(d2l.Classifier):
     def stem(self, num_channels):
         return nn.Sequential(
@@ -101,59 +65,12 @@ class AnyNet(d2l.Classifier):
             nn.LazyBatchNorm2d(), nn.ReLU())
 ```
 
-```{.python .input}
-%%tab tensorflow
-class AnyNet(d2l.Classifier):
-    def stem(self, num_channels):
-        return tf.keras.models.Sequential([
-            tf.keras.layers.Conv2D(num_channels, kernel_size=3, strides=2,
-                                   padding='same'),
-            tf.keras.layers.BatchNormalization(),
-            tf.keras.layers.Activation('relu')])
-```
-
-```{.python .input}
-%%tab jax
-class AnyNet(d2l.Classifier):
-    arch: tuple
-    stem_channels: int
-    lr: float = 0.1
-    num_classes: int = 10
-    training: bool = True
-
-    def setup(self):
-        self.net = self.create_net()
-
-    def stem(self, num_channels):
-        return nn.Sequential([
-            nn.Conv(num_channels, kernel_size=(3, 3), strides=(2, 2),
-                    padding=(1, 1)),
-            nn.BatchNorm(not self.training),
-            nn.relu
-        ])
-```
-
 Each stage consists of `depth` ResNeXt blocks,
 where `num_channels` specifies the block width.
 Note that the first block halves the height and width of input images.
 
-```{.python .input}
-%%tab mxnet
-@d2l.add_to_class(AnyNet)
-def stage(self, depth, num_channels, groups, bot_mul):
-    net = nn.Sequential()
-    for i in range(depth):
-        if i == 0:
-            net.add(d2l.ResNeXtBlock(
-                num_channels, groups, bot_mul, use_1x1conv=True, strides=2))
-        else:
-            net.add(d2l.ResNeXtBlock(
-                num_channels, num_channels, groups, bot_mul))
-    return net
-```
 
 ```{.python .input}
-%%tab pytorch
 @d2l.add_to_class(AnyNet)
 def stage(self, depth, num_channels, groups, bot_mul):
     blk = []
@@ -166,82 +83,23 @@ def stage(self, depth, num_channels, groups, bot_mul):
     return nn.Sequential(*blk)
 ```
 
-```{.python .input}
-%%tab tensorflow
-@d2l.add_to_class(AnyNet)
-def stage(self, depth, num_channels, groups, bot_mul):
-    net = tf.keras.models.Sequential()
-    for i in range(depth):
-        if i == 0:
-            net.add(d2l.ResNeXtBlock(num_channels, groups, bot_mul,
-                use_1x1conv=True, strides=2))
-        else:
-            net.add(d2l.ResNeXtBlock(num_channels, groups, bot_mul))
-    return net
-```
-
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(AnyNet)
-def stage(self, depth, num_channels, groups, bot_mul):
-    blk = []
-    for i in range(depth):
-        if i == 0:
-            blk.append(d2l.ResNeXtBlock(num_channels, groups, bot_mul,
-                use_1x1conv=True, strides=(2, 2), training=self.training))
-        else:
-            blk.append(d2l.ResNeXtBlock(num_channels, groups, bot_mul,
-                                        training=self.training))
-    return nn.Sequential(blk)
-```
-
 Putting the network stem, body, and head together,
 we complete the implementation of AnyNet.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(AnyNet)
 def __init__(self, arch, stem_channels, lr=0.1, num_classes=10):
     super(AnyNet, self).__init__()
     self.save_hyperparameters()
-    if tab.selected('mxnet'):
-        self.net = nn.Sequential()
-        self.net.add(self.stem(stem_channels))
-        for i, s in enumerate(arch):
-            self.net.add(self.stage(*s))
-        self.net.add(nn.GlobalAvgPool2D(), nn.Dense(num_classes))
-        self.net.initialize(init.Xavier())
-    if tab.selected('pytorch'):
-        self.net = nn.Sequential(self.stem(stem_channels))
-        for i, s in enumerate(arch):
-            self.net.add_module(f'stage{i+1}', self.stage(*s))
-        self.net.add_module('head', nn.Sequential(
-            nn.AdaptiveAvgPool2d((1, 1)), nn.Flatten(),
-            nn.LazyLinear(num_classes)))
-        self.net.apply(d2l.init_cnn)
-    if tab.selected('tensorflow'):
-        self.net = tf.keras.models.Sequential(self.stem(stem_channels))
-        for i, s in enumerate(arch):
-            self.net.add(self.stage(*s))
-        self.net.add(tf.keras.models.Sequential([
-            tf.keras.layers.GlobalAvgPool2D(),
-            tf.keras.layers.Dense(units=num_classes)]))
+    self.net = nn.Sequential(self.stem(stem_channels))
+    for i, s in enumerate(arch):
+        self.net.add_module(f'stage{i+1}', self.stage(*s))
+    self.net.add_module('head', nn.Sequential(
+        nn.AdaptiveAvgPool2d((1, 1)), nn.Flatten(),
+        nn.LazyLinear(num_classes)))
+    self.net.apply(d2l.init_cnn)
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(AnyNet)
-def create_net(self):
-    net = nn.Sequential([self.stem(self.stem_channels)])
-    for i, s in enumerate(self.arch):
-        net.layers.extend([self.stage(*s)])
-    net.layers.extend([nn.Sequential([
-        lambda x: nn.avg_pool(x, window_shape=x.shape[1:3],
-                            strides=x.shape[1:3], padding='valid'),
-        lambda x: x.reshape((x.shape[0], -1)),
-        nn.Dense(self.num_classes)])])
-    return net
-```
 
 ## Distributions and Parameters of Design Spaces
 
@@ -287,7 +145,6 @@ This leaves us with a final set of choices: how to pick the specific values for 
 We recommend the interested reader reviews further details in the design of specific networks for different amounts of computation by perusing :citet:`Radosavovic.Kosaraju.Girshick.ea.2020`. For instance, an effective 32-layer RegNetX variant is given by $k = 1$ (no bottleneck), $g = 16$ (group width is 16), $c_1 = 32$ and $c_2 = 80$ channels for the first and second stage, respectively, chosen to be $d_1=4$ and $d_2=6$ blocks deep. The astonishing insight from the design is that it still applies, even when investigating networks at a larger scale. Even better, it even holds for Squeeze-and-Excitation (SE) network designs (RegNetY) that have a global channel activation :cite:`Hu.Shen.Sun.2018`.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 class RegNetX32(AnyNet):
     def __init__(self, lr=0.1, num_classes=10):
         stem_channels, groups, bot_mul = 32, 16, 1
@@ -298,30 +155,11 @@ class RegNetX32(AnyNet):
             stem_channels, lr, num_classes)
 ```
 
-```{.python .input}
-%%tab jax
-class RegNetX32(AnyNet):
-    lr: float = 0.1
-    num_classes: int = 10
-    stem_channels: int = 32
-    arch: tuple = ((4, 32, 16, 1), (6, 80, 16, 1))
-```
 
 We can see that each RegNetX stage progressively reduces resolution and increases output channels.
 
 ```{.python .input}
-%%tab mxnet, pytorch
 RegNetX32().layer_summary((1, 1, 96, 96))
-```
-
-```{.python .input}
-%%tab tensorflow
-RegNetX32().layer_summary((1, 96, 96, 1))
-```
-
-```{.python .input}
-%%tab jax
-RegNetX32(training=False).layer_summary((1, 96, 96, 1))
 ```
 
 ## Training
@@ -329,21 +167,12 @@ RegNetX32(training=False).layer_summary((1, 96, 96, 1))
 Training the 32-layer RegNetX on the Fashion-MNIST dataset is just like before.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 model = RegNetX32(lr=0.05)
 trainer = d2l.Trainer(max_epochs=10, num_gpus=1)
 data = d2l.FashionMNIST(batch_size=128, resize=(96, 96))
 trainer.fit(model, data)
 ```
 
-```{.python .input}
-%%tab tensorflow
-trainer = d2l.Trainer(max_epochs=10)
-data = d2l.FashionMNIST(batch_size=128, resize=(96, 96))
-with d2l.try_gpu():
-    model = RegNetX32(lr=0.01)
-    trainer.fit(model, data)
-```
 
 ## Discussion
 
@@ -364,19 +193,5 @@ This includes pretraining large-scale Transformers (:numref:`sec_large-pretraini
 1. Implement multiple instances of a "VioNet" family by *violating* the design principles of RegNetX. How do they perform? Which of ($d_i$, $c_i$, $g_i$, $b_i$) is the most important factor?
 1. Your goal is to design the "perfect" MLP. Can you use the design principles introduced above to find good architectures? Is it possible to extrapolate from small to large networks?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/7462)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/7463)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/8738)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18009)
-:end_tab:
-

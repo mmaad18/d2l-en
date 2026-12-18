@@ -33,41 +33,19 @@ several deep learning methods for object detection.
 We will begin with an introduction
 to *positions* (or *locations*) of objects.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import image, npx, np
-
-npx.set_np()
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
 
 We will load the sample image to be used in this section. We can see that there is a dog on the left side of the image and a cat on the right.
 They are the two major objects in this image.
 
-```{.python .input}
-#@tab mxnet
-d2l.set_figsize()
-img = image.imread('../img/catdog.jpg').asnumpy()
-d2l.plt.imshow(img);
-```
 
 ```{.python .input}
-#@tab pytorch, tensorflow
 d2l.set_figsize()
 img = d2l.plt.imread('../img/catdog.jpg')
 d2l.plt.imshow(img);
@@ -91,7 +69,6 @@ The input argument `boxes` should be a two-dimensional tensor of
 shape ($n$, 4), where $n$ is the number of bounding boxes.
 
 ```{.python .input}
-#@tab all
 #@save
 def box_corner_to_center(boxes):
     """Convert from (upper-left, lower-right) to (center, width, height)."""
@@ -122,7 +99,6 @@ is the upper-left corner of the image, and to the right and down are the
 positive directions of the $x$ and $y$ axes, respectively.
 
 ```{.python .input}
-#@tab all
 # Here `bbox` is the abbreviation for bounding box
 dog_bbox, cat_bbox = [60.0, 45.0, 378.0, 516.0], [400.0, 112.0, 655.0, 493.0]
 ```
@@ -131,7 +107,6 @@ We can verify the correctness of the two
 bounding box conversion functions by converting twice.
 
 ```{.python .input}
-#@tab all
 boxes = d2l.tensor((dog_bbox, cat_bbox))
 box_center_to_corner(box_corner_to_center(boxes)) == boxes
 ```
@@ -140,7 +115,6 @@ Let's [**draw the bounding boxes in the image**] to check if they are accurate.
 Before drawing, we will define a helper function `bbox_to_rect`. It represents the bounding box in the bounding box format of the  `matplotlib` package.
 
 ```{.python .input}
-#@tab all
 #@save
 def bbox_to_rect(bbox, color):
     """Convert bounding box to matplotlib format."""
@@ -156,7 +130,6 @@ After adding the bounding boxes on the image,
 we can see that the main outline of the two objects are basically inside the two boxes.
 
 ```{.python .input}
-#@tab all
 fig = d2l.plt.imshow(img)
 fig.axes.add_patch(bbox_to_rect(dog_bbox, 'blue'))
 fig.axes.add_patch(bbox_to_rect(cat_bbox, 'red'));
@@ -172,11 +145,4 @@ fig.axes.add_patch(bbox_to_rect(cat_bbox, 'red'));
 1. Find another image and try to label a bounding box that contains the object. Compare labeling bounding boxes and categories: which usually takes longer?
 1. Why is the innermost dimension of the input argument `boxes` of `box_corner_to_center` and `box_center_to_corner` always 4?
 
-
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/369)
-:end_tab:
-
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1527)
-:end_tab:

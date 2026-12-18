@@ -6,15 +6,6 @@ on:
       image_torch:
         type: boolean
         description: Build PyTorch Image
-      image_tf:
-        type: boolean
-        description: Build TensorFlow Image
-      image_jax:
-        type: boolean
-        description: Build JAX Image
-      image_mxnet:
-        type: boolean
-        description: Build MXNet Image
       image_builder:
         type: boolean
         description: Build D2L Builder Image
@@ -46,37 +37,6 @@ jobs:
         docker build -f Dockerfile.d2l-torch -t d2l-containers:d2l-torch-latest .
         docker tag d2l-containers:d2l-torch-latest 650140442593.dkr.ecr.us-west-2.amazonaws.com/d2l-containers:d2l-torch-latest
         docker push 650140442593.dkr.ecr.us-west-2.amazonaws.com/d2l-containers:d2l-torch-latest
-        # Clean up to reclaim space
-        echo "y" | docker system prune -a
-
-    - name: Build D2L TensorFlow Image
-      if: github.event.inputs.image_tf == 'true'
-      run: |
-        chmod +x ./login_ecr.sh; ./login_ecr.sh
-        docker build -f Dockerfile.d2l-tf -t d2l-containers:d2l-tensorflow-latest .
-        docker tag d2l-containers:d2l-tensorflow-latest 650140442593.dkr.ecr.us-west-2.amazonaws.com/d2l-containers:d2l-tensorflow-latest
-        docker push 650140442593.dkr.ecr.us-west-2.amazonaws.com/d2l-containers:d2l-tensorflow-latest
-        # Clean up to reclaim space
-        echo "y" | docker system prune -a
-
-    - name: Build D2L JAX Image
-      if: github.event.inputs.image_jax == 'true'
-      run: |
-        chmod +x ./login_ecr.sh; ./login_ecr.sh
-        echo ${{ secrets.NVCR_JAX_DOCKER_PASSWORD }} | docker login -u "\$oauthtoken" --password-stdin nvcr.io
-        docker build -f Dockerfile.d2l-jax -t d2l-containers:d2l-jax-latest .
-        docker tag d2l-containers:d2l-jax-latest 650140442593.dkr.ecr.us-west-2.amazonaws.com/d2l-containers:d2l-jax-latest
-        docker push 650140442593.dkr.ecr.us-west-2.amazonaws.com/d2l-containers:d2l-jax-latest
-        # Clean up to reclaim space
-        echo "y" | docker system prune -a
-
-    - name: Build D2L MXNet Image
-      if: github.event.inputs.image_mxnet == 'true'
-      run: |
-        chmod +x ./login_ecr.sh; ./login_ecr.sh
-        docker build -f Dockerfile.d2l-mxnet -t d2l-containers:d2l-mxnet-latest .
-        docker tag d2l-containers:d2l-mxnet-latest 650140442593.dkr.ecr.us-west-2.amazonaws.com/d2l-containers:d2l-mxnet-latest
-        docker push 650140442593.dkr.ecr.us-west-2.amazonaws.com/d2l-containers:d2l-mxnet-latest
         # Clean up to reclaim space
         echo "y" | docker system prune -a
 

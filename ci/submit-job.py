@@ -27,18 +27,6 @@ job_type_info = {
     'ci-gpu-torch': {
         'job_definition': 'd2l-ci-gpu-torch:2',
         'job_queue': 'D2L-CI-GPU'
-    },
-    'ci-gpu-tf': {
-        'job_definition': 'd2l-ci-gpu-tf:2',
-        'job_queue': 'D2L-CI-GPU'
-    },
-    'ci-gpu-jax': {
-        'job_definition': 'd2l-ci-gpu-jax:2',
-        'job_queue': 'D2L-CI-GPU'
-    },
-    'ci-gpu-mxnet': {
-        'job_definition': 'd2l-ci-gpu-mxnet:2',
-        'job_queue': 'D2L-CI-GPU'
     }
 }
 

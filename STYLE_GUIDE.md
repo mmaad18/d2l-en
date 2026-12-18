@@ -16,7 +16,7 @@
 * Symbol Descriptions
     * timestep t（not t timestep）
 * Tools, Class, and Functions
-    * Gluon, MXNet, NumPy, spaCy, NDArray, Symbol, Block, HybridBlock, ResNet-18, Fashion-MNIST, matplotlib
+    * PyTorch, NumPy, spaCy, Tensor, Module, ResNet-18, Fashion-MNIST, matplotlib
         * Consider these as words without accents (``)
     * Sequential class/instance, HybridSequential class/instance
         * Without accents (``)
@@ -174,10 +174,8 @@ When setting `style = cambridge`, URLs will be converted into QR code, which req
 ```
 
 
-## Edit and Test Code in One Framework
+## Edit and Test PyTorch Code
 
-1. Say we want to edit and test MXNet code in xx.md, run `d2lbook activate default xx.md`. Then code of other frameworks is deactivated in xx.md.
-2. Open xx.md using Jupyter notebook, edit code and use "Kernel -> Restart & Run All" to test code.
-3. Run `d2lbook activate all xx.md` to re-activate code of all the frameworks. Then git push.
-
-Likewise, `d2lbook activate pytorch/tensorflow xx.md` will only activate PyTorch/TensorFlow code in xx.md.
+1. Open the Markdown chapter in Jupyter and edit its Python cells directly.
+2. Use "Kernel -> Restart & Run All" to test the code, then clear the outputs.
+3. If you changed a `#@save` block, run `d2lbook build lib` to update `d2l/torch.py`.

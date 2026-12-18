@@ -32,24 +32,10 @@ The way to alleviate these constraints is to use a hierarchy of CPU caches that 
 
 If we follow the first option, we will need to copy one row and one column vector into the CPU each time we want to compute an element $\mathbf{A}_{ij}$. Even worse, due to the fact that matrix elements are aligned sequentially we are thus required to access many disjoint locations for one of the two vectors as we read them from memory. The second option is much more favorable. In it, we are able to keep the column vector $\mathbf{C}_{:,j}$ in the CPU cache while we keep on traversing through $\mathbf{B}$. This halves the memory bandwidth requirement with correspondingly faster access. Of course, option 3 is most desirable. Unfortunately, most matrices might not entirely fit into cache (this is what we are discussing after all). However, option 4 offers a practically useful alternative: we can move blocks of the matrix into cache and multiply them locally. Optimized libraries take care of this for us. Let's have a look at how efficient these operations are in practice.
 
-Beyond computational efficiency, the overhead introduced by Python and by the deep learning framework itself is considerable. Recall that each time we execute a command the Python interpreter sends a command to the MXNet engine which needs to insert it into the computational graph and deal with it during scheduling. Such overhead can be quite detrimental. In short, it is highly advisable to use vectorization (and matrices) whenever possible.
+Beyond computational efficiency, each operation that Python dispatches to PyTorch incurs some overhead. Vectorizing the computation lets us replace many small operations with a single matrix operation.
+
 
 ```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import autograd, gluon, init, np, npx
-from mxnet.gluon import nn
-import time
-npx.set_np()
-
-A = np.zeros((256, 256))
-B = np.random.normal(0, 1, (256, 256))
-C = np.random.normal(0, 1, (256, 256))
-```
-
-```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import numpy as np
@@ -62,23 +48,10 @@ B = torch.randn(256, 256)
 C = torch.randn(256, 256)
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import numpy as np
-import tensorflow as tf
-import time
-
-A = tf.Variable(d2l.zeros((256, 256)))
-B = tf.Variable(d2l.normal([256, 256], 0, 1))
-C = tf.Variable(d2l.normal([256, 256], 0, 1))
-```
 
 Since we will benchmark the running time frequently in the rest of the book, let's define a timer.
 
 ```{.python .input}
-#@tab all
 class Timer:  #@save
     """Record multiple running times."""
     def __init__(self):
@@ -111,19 +84,8 @@ timer = Timer()
 
 Element-wise assignment simply iterates over all rows and columns of $\mathbf{B}$ and $\mathbf{C}$ respectively to assign the value to $\mathbf{A}$.
 
-```{.python .input}
-#@tab mxnet
-# Compute A = BC one element at a time
-timer.start()
-for i in range(256):
-    for j in range(256):
-        A[i, j] = np.dot(B[i, :], C[:, j])
-A.wait_to_read()
-timer.stop()
-```
 
 ```{.python .input}
-#@tab pytorch
 # Compute A = BC one element at a time
 timer.start()
 for i in range(256):
@@ -132,30 +94,11 @@ for i in range(256):
 timer.stop()
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Compute A = BC one element at a time
-timer.start()
-for i in range(256):
-    for j in range(256):
-        A[i, j].assign(tf.tensordot(B[i, :], C[:, j], axes=1))
-timer.stop()
-```
 
 A faster strategy is to perform column-wise assignment.
 
-```{.python .input}
-#@tab mxnet
-# Compute A = BC one column at a time
-timer.start()
-for j in range(256):
-    A[:, j] = np.dot(B, C[:, j])
-A.wait_to_read()
-timer.stop()
-```
 
 ```{.python .input}
-#@tab pytorch
 # Compute A = BC one column at a time
 timer.start()
 for j in range(256):
@@ -163,13 +106,6 @@ for j in range(256):
 timer.stop()
 ```
 
-```{.python .input}
-#@tab tensorflow
-timer.start()
-for j in range(256):
-    A[:, j].assign(tf.tensordot(B, C[:, j], axes=1))
-timer.stop()
-```
 
 Last, the most effective manner is to perform the entire operation in one block. 
 Note that multiplying any two matrices $\mathbf{B} \in \mathbb{R}^{m \times n}$ and $\mathbf{C} \in \mathbb{R}^{n \times p}$ takes approximately $2mnp$ floating point operations,
@@ -178,21 +114,8 @@ Thus, multiplying two $256 \times 256$ matrices
 takes $0.03$ billion floating point operations.
 Let's see what the respective speed of the operations is.
 
-```{.python .input}
-#@tab mxnet
-# Compute A = BC in one go
-timer.start()
-A = np.dot(B, C)
-A.wait_to_read()
-timer.stop()
-
-gigaflops = [0.03 / i for i in timer.times]
-print(f'performance in Gigaflops: element {gigaflops[0]:.3f}, '
-      f'column {gigaflops[1]:.3f}, full {gigaflops[2]:.3f}')
-```
 
 ```{.python .input}
-#@tab pytorch
 # Compute A = BC in one go
 timer.start()
 A = torch.mm(B, C)
@@ -203,16 +126,6 @@ print(f'performance in Gigaflops: element {gigaflops[0]:.3f}, '
       f'column {gigaflops[1]:.3f}, full {gigaflops[2]:.3f}')
 ```
 
-```{.python .input}
-#@tab tensorflow
-timer.start()
-A.assign(tf.tensordot(B, C, axes=1))
-timer.stop()
-
-gigaflops = [0.03 / i for i in timer.times]
-print(f'performance in Gigaflops: element {gigaflops[0]:.3f}, '
-      f'column {gigaflops[1]:.3f}, full {gigaflops[2]:.3f}')
-```
 
 ## Minibatches
 
@@ -230,17 +143,8 @@ Let's see what this does to the statistical properties of $\mathbf{g}_t$: since 
 
 Naively this would indicate that choosing a large minibatch $\mathcal{B}_t$ would be universally desirable. Alas, after some point, the additional reduction in standard deviation is minimal when compared to the linear increase in computational cost. In practice we pick a minibatch that is large enough to offer good computational efficiency while still fitting into the memory of a GPU. To illustrate the savings let's have a look at some code. In it we perform the same matrix-matrix multiplication, but this time broken up into "minibatches" of 64 columns at a time.
 
-```{.python .input}
-#@tab mxnet
-timer.start()
-for j in range(0, 256, 64):
-    A[:, j:j+64] = np.dot(B, C[:, j:j+64])
-timer.stop()
-print(f'performance in Gigaflops: block {0.03 / timer.times[3]:.3f}')
-```
 
 ```{.python .input}
-#@tab pytorch
 timer.start()
 for j in range(0, 256, 64):
     A[:, j:j+64] = torch.mm(B, C[:, j:j+64])
@@ -248,14 +152,6 @@ timer.stop()
 print(f'performance in Gigaflops: block {0.03 / timer.times[3]:.3f}')
 ```
 
-```{.python .input}
-#@tab tensorflow
-timer.start()
-for j in range(0, 256, 64):
-    A[:, j:j+64].assign(tf.tensordot(B, C[:, j:j+64], axes=1))
-timer.stop()
-print(f'performance in Gigaflops: block {0.03 / timer.times[3]:.3f}')
-```
 
 As we can see, the computation on the minibatch is essentially as efficient as on the full matrix. A word of caution is in order. In :numref:`sec_batch_norm` we used a type of regularization that was heavily dependent on the amount of variance in a minibatch. As we increase the latter, the variance decreases and with it the benefit of the noise-injection due to batch normalization. See e.g., :citet:`Ioffe.2017` for details on how to rescale and compute the appropriate terms.
 
@@ -263,24 +159,8 @@ As we can see, the computation on the minibatch is essentially as efficient as o
 
 Let's have a look at how minibatches are efficiently generated from data. In the following we use a dataset developed by NASA to test the wing [noise from different aircraft](https://archive.ics.uci.edu/dataset/291/airfoil+self+noise) to compare these optimization algorithms. For convenience we only use the first $1,500$ examples. The data is whitened for preprocessing, i.e., we remove the mean and rescale the variance to $1$ per coordinate.
 
-```{.python .input}
-#@tab mxnet
-#@save
-d2l.DATA_HUB['airfoil'] = (d2l.DATA_URL + 'airfoil_self_noise.dat',
-                           '76e5be1548fd8222e5074cf0faae75edff8cf93f')
-
-#@save
-def get_data_ch11(batch_size=10, n=1500):
-    data = np.genfromtxt(d2l.download('airfoil'),
-                         dtype=np.float32, delimiter='\t')
-    data = (data - data.mean(axis=0)) / data.std(axis=0)
-    data_iter = d2l.load_array(
-        (data[:n, :-1], data[:n, -1]), batch_size, is_train=True)
-    return data_iter, data.shape[1]-1
-```
 
 ```{.python .input}
-#@tab pytorch
 #@save
 d2l.DATA_HUB['airfoil'] = (d2l.DATA_URL + 'airfoil_self_noise.dat',
                            '76e5be1548fd8222e5074cf0faae75edff8cf93f')
@@ -295,21 +175,6 @@ def get_data_ch11(batch_size=10, n=1500):
     return data_iter, data.shape[1]-1
 ```
 
-```{.python .input}
-#@tab tensorflow
-#@save
-d2l.DATA_HUB['airfoil'] = (d2l.DATA_URL + 'airfoil_self_noise.dat',
-                           '76e5be1548fd8222e5074cf0faae75edff8cf93f')
-
-#@save
-def get_data_ch11(batch_size=10, n=1500):
-    data = np.genfromtxt(d2l.download('airfoil'),
-                         dtype=np.float32, delimiter='\t')
-    data = (data - data.mean(axis=0)) / data.std(axis=0)
-    data_iter = d2l.load_array((data[:n, :-1], data[:n, -1]),
-                               batch_size, is_train=True)
-    return data_iter, data.shape[1]-1
-```
 
 ## Implementation from Scratch
 
@@ -319,63 +184,19 @@ addition, we will average the loss of each minibatch example in the training
 function, so the gradient in the optimization algorithm does not need to be
 divided by the batch size.
 
-```{.python .input}
-#@tab mxnet
-def sgd(params, states, hyperparams):
-    for p in params:
-        p[:] -= hyperparams['lr'] * p.grad
-```
 
 ```{.python .input}
-#@tab pytorch
 def sgd(params, states, hyperparams):
     for p in params:
         p.data.sub_(hyperparams['lr'] * p.grad)
         p.grad.data.zero_()
 ```
 
-```{.python .input}
-#@tab tensorflow
-def sgd(params, grads, states, hyperparams):
-    for param, grad in zip(params, grads):
-        param.assign_sub(hyperparams['lr']*grad)
-```
 
 Next, we implement a generic training function to facilitate the use of the other optimization algorithms introduced later in this chapter. It initializes a linear regression model and can be used to train the model with minibatch stochastic gradient descent and other algorithms introduced subsequently.
 
-```{.python .input}
-#@tab mxnet
-#@save
-def train_ch11(trainer_fn, states, hyperparams, data_iter,
-               feature_dim, num_epochs=2):
-    # Initialization
-    w = np.random.normal(scale=0.01, size=(feature_dim, 1))
-    b = np.zeros(1)
-    w.attach_grad()
-    b.attach_grad()
-    net, loss = lambda X: d2l.linreg(X, w, b), d2l.squared_loss
-    # Train
-    animator = d2l.Animator(xlabel='epoch', ylabel='loss',
-                            xlim=[0, num_epochs], ylim=[0.22, 0.35])
-    n, timer = 0, d2l.Timer()
-    for _ in range(num_epochs):
-        for X, y in data_iter:
-            with autograd.record():
-                l = loss(net(X), y).mean()
-            l.backward()
-            trainer_fn([w, b], states, hyperparams)
-            n += X.shape[0]
-            if n % 200 == 0:
-                timer.stop()
-                animator.add(n/X.shape[0]/len(data_iter),
-                             (d2l.evaluate_loss(net, data_iter, loss),))
-                timer.start()
-    print(f'loss: {animator.Y[0][-1]:.3f}, {timer.sum()/num_epochs:.3f} sec/epoch')
-    return timer.cumsum(), animator.Y[0]
-```
 
 ```{.python .input}
-#@tab pytorch
 #@save
 def train_ch11(trainer_fn, states, hyperparams, data_iter,
                feature_dim, num_epochs=2):
@@ -403,45 +224,10 @@ def train_ch11(trainer_fn, states, hyperparams, data_iter,
     return timer.cumsum(), animator.Y[0]
 ```
 
-```{.python .input}
-#@tab tensorflow
-#@save
-def train_ch11(trainer_fn, states, hyperparams, data_iter,
-               feature_dim, num_epochs=2):
-    # Initialization
-    w = tf.Variable(tf.random.normal(shape=(feature_dim, 1),
-                                   mean=0, stddev=0.01),trainable=True)
-    b = tf.Variable(tf.zeros(1), trainable=True)
-
-    # Train
-    net, loss = lambda X: d2l.linreg(X, w, b), d2l.squared_loss
-    animator = d2l.Animator(xlabel='epoch', ylabel='loss',
-                            xlim=[0, num_epochs], ylim=[0.22, 0.35])
-    n, timer = 0, d2l.Timer()
-
-    for _ in range(num_epochs):
-        for X, y in data_iter:
-          with tf.GradientTape() as g:
-            l = tf.math.reduce_mean(loss(net(X), y))
-
-          dw, db = g.gradient(l, [w, b])
-          trainer_fn([w, b], [dw, db], states, hyperparams)
-          n += X.shape[0]
-          if n % 200 == 0:
-              timer.stop()
-              p = n/X.shape[0]
-              q = p/tf.data.experimental.cardinality(data_iter).numpy()
-              r = (d2l.evaluate_loss(net, data_iter, loss),)
-              animator.add(q, r)
-              timer.start()
-    print(f'loss: {animator.Y[0][-1]:.3f}, {timer.sum()/num_epochs:.3f} sec/epoch')
-    return timer.cumsum(), animator.Y[0]
-```
 
 Let's see how optimization proceeds for batch gradient descent. This can be achieved by setting the minibatch size to 1500 (i.e., to the total number of examples). As a result the model parameters are updated only once per epoch. There is little progress. In fact, after 6 steps progress stalls.
 
 ```{.python .input}
-#@tab all
 def train_sgd(lr, batch_size, num_epochs=2):
     data_iter, feature_dim = get_data_ch11(batch_size)
     return train_ch11(
@@ -453,28 +239,24 @@ gd_res = train_sgd(1, 1500, 10)
 When the batch size equals 1, we use stochastic gradient descent for optimization. For simplicity of implementation we picked a constant (albeit small) learning rate. In stochastic gradient descent, the model parameters are updated whenever an example is processed. In our case this amounts to 1500 updates per epoch. As we can see, the decline in the value of the objective function slows down after one epoch. Although both the procedures processed 1500 examples within one epoch, stochastic gradient descent consumes more time than gradient descent in our experiment. This is because stochastic gradient descent updated the parameters more frequently and since it is less efficient to process single observations one at a time.
 
 ```{.python .input}
-#@tab all
 sgd_res = train_sgd(0.005, 1)
 ```
 
 Finally, when the batch size equals 100, we use minibatch stochastic gradient descent for optimization. The time required per epoch is shorter than the time needed for stochastic gradient descent and the time for batch gradient descent.
 
 ```{.python .input}
-#@tab all
 mini1_res = train_sgd(.4, 100)
 ```
 
 Reducing the batch size to 10, the time for each epoch increases because the workload for each batch is less efficient to execute.
 
 ```{.python .input}
-#@tab all
 mini2_res = train_sgd(.05, 10)
 ```
 
 Now we can compare the time vs. loss for the previous four experiments. As can be seen, although stochastic gradient descent converges faster than GD in terms of number of examples processed, it uses more time to reach the same loss than GD because computing the gradient example by example is not as efficient. Minibatch stochastic gradient descent is able to trade-off convergence speed and computation efficiency. A minibatch size of 10 is more efficient than stochastic gradient descent; a minibatch size of 100 even outperforms GD in terms of runtime.
 
 ```{.python .input}
-#@tab all
 d2l.set_figsize([6, 3])
 d2l.plot(*list(map(list, zip(gd_res, sgd_res, mini1_res, mini2_res))),
          'time (sec)', 'loss', xlim=[1e-2, 10],
@@ -484,38 +266,10 @@ d2l.plt.gca().set_xscale('log')
 
 ## Concise Implementation
 
-In Gluon, we can use the `Trainer` class to call optimization algorithms. This is used to implement a generic training function. We will use this throughout the current chapter.
+We can pass an optimizer class from `torch.optim` to a generic training function. We will use this function throughout the current chapter.
+
 
 ```{.python .input}
-#@tab mxnet
-#@save
-def train_concise_ch11(tr_name, hyperparams, data_iter, num_epochs=2):
-    # Initialization
-    net = nn.Sequential()
-    net.add(nn.Dense(1))
-    net.initialize(init.Normal(sigma=0.01))
-    trainer = gluon.Trainer(net.collect_params(), tr_name, hyperparams)
-    loss = gluon.loss.L2Loss()
-    animator = d2l.Animator(xlabel='epoch', ylabel='loss',
-                            xlim=[0, num_epochs], ylim=[0.22, 0.35])
-    n, timer = 0, d2l.Timer()
-    for _ in range(num_epochs):
-        for X, y in data_iter:
-            with autograd.record():
-                l = loss(net(X), y)
-            l.backward()
-            trainer.step(X.shape[0])
-            n += X.shape[0]
-            if n % 200 == 0:
-                timer.stop()
-                animator.add(n/X.shape[0]/len(data_iter),
-                             (d2l.evaluate_loss(net, data_iter, loss),))
-                timer.start()
-    print(f'loss: {animator.Y[0][-1]:.3f}, {timer.sum()/num_epochs:.3f} sec/epoch')
-```
-
-```{.python .input}
-#@tab pytorch
 #@save
 def train_concise_ch11(trainer_fn, hyperparams, data_iter, num_epochs=4):
     # Initialization
@@ -548,61 +302,16 @@ def train_concise_ch11(trainer_fn, hyperparams, data_iter, num_epochs=4):
     print(f'loss: {animator.Y[0][-1]:.3f}, {timer.sum()/num_epochs:.3f} sec/epoch')
 ```
 
-```{.python .input}
-#@tab tensorflow
-#@save
-def train_concise_ch11(trainer_fn, hyperparams, data_iter, num_epochs=2):
-    # Initialization
-    net = tf.keras.Sequential()
-    net.add(tf.keras.layers.Dense(1,
-            kernel_initializer=tf.random_normal_initializer(stddev=0.01)))
-    optimizer = trainer_fn(**hyperparams)
-    loss = tf.keras.losses.MeanSquaredError()
-    animator = d2l.Animator(xlabel='epoch', ylabel='loss',
-                            xlim=[0, num_epochs], ylim=[0.22, 0.35])
-    n, timer = 0, d2l.Timer()
-    for _ in range(num_epochs):
-        for X, y in data_iter:
-            with tf.GradientTape() as g:
-                out = net(X)
-                l = loss(y, out)
-                params = net.trainable_variables
-                grads = g.gradient(l, params)
-            optimizer.apply_gradients(zip(grads, params))
-            n += X.shape[0]
-            if n % 200 == 0:
-                timer.stop()
-                p = n/X.shape[0]
-                q = p/tf.data.experimental.cardinality(data_iter).numpy()
-                # `MeanSquaredError` computes squared error without the 1/2
-                # factor
-                r = (d2l.evaluate_loss(net, data_iter, loss) / 2,)
-                animator.add(q, r)
-                timer.start()
-    print(f'loss: {animator.Y[0][-1]:.3f}, {timer.sum()/num_epochs:.3f} sec/epoch')
-```
 
-Using Gluon to repeat the last experiment shows identical behavior.
+Repeating the last experiment with `torch.optim.SGD` shows similar behavior.
+
 
 ```{.python .input}
-#@tab mxnet
-data_iter, _ = get_data_ch11(10)
-train_concise_ch11('sgd', {'learning_rate': 0.05}, data_iter)
-```
-
-```{.python .input}
-#@tab pytorch
 data_iter, _ = get_data_ch11(10)
 trainer = torch.optim.SGD
 train_concise_ch11(trainer, {'lr': 0.01}, data_iter)
 ```
 
-```{.python .input}
-#@tab tensorflow
-data_iter, _ = get_data_ch11(10)
-trainer = tf.keras.optimizers.SGD
-train_concise_ch11(trainer, {'learning_rate': 0.05}, data_iter)
-```
 
 ## Summary
 
@@ -616,18 +325,9 @@ train_concise_ch11(trainer, {'learning_rate': 0.05}, data_iter)
 ## Exercises
 
 1. Modify the batch size and learning rate and observe the rate of decline for the value of the objective function and the time consumed in each epoch.
-1. Read the MXNet documentation and use the `Trainer` class `set_learning_rate` function to reduce the learning rate of the minibatch stochastic gradient descent to 1/10 of its previous value after each epoch.
+1. Use `torch.optim.lr_scheduler.StepLR` to reduce the learning rate of minibatch stochastic gradient descent to 1/10 of its previous value after each epoch.
 1. Compare minibatch stochastic gradient descent with a variant that actually *samples with replacement* from the training set. What happens?
 1. An evil genie replicates your dataset without telling you (i.e., each observation occurs twice and your dataset grows to twice its original size, but nobody told you). How does the behavior of stochastic gradient descent, minibatch stochastic gradient descent and that of gradient descent change?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/353)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1068)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1069)
-:end_tab:

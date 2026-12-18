@@ -40,31 +40,8 @@ Reviewing the design of Adam its inspiration is clear. Momentum and scale are cl
 
 Implementing Adam from scratch is not very daunting. For convenience we store the time step counter $t$ in the `hyperparams` dictionary. Beyond that all is straightforward.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import np, npx
-npx.set_np()
-
-def init_adam_states(feature_dim):
-    v_w, v_b = d2l.zeros((feature_dim, 1)), d2l.zeros(1)
-    s_w, s_b = d2l.zeros((feature_dim, 1)), d2l.zeros(1)
-    return ((v_w, s_w), (v_b, s_b))
-
-def adam(params, states, hyperparams):
-    beta1, beta2, eps = 0.9, 0.999, 1e-6
-    for p, (v, s) in zip(params, states):
-        v[:] = beta1 * v + (1 - beta1) * p.grad
-        s[:] = beta2 * s + (1 - beta2) * np.square(p.grad)
-        v_bias_corr = v / (1 - beta1 ** hyperparams['t'])
-        s_bias_corr = s / (1 - beta2 ** hyperparams['t'])
-        p[:] -= hyperparams['lr'] * v_bias_corr / (np.sqrt(s_bias_corr) + eps)
-    hyperparams['t'] += 1
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
@@ -88,57 +65,23 @@ def adam(params, states, hyperparams):
     hyperparams['t'] += 1
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import tensorflow as tf
-
-def init_adam_states(feature_dim):
-    v_w = tf.Variable(d2l.zeros((feature_dim, 1)))
-    v_b = tf.Variable(d2l.zeros(1))
-    s_w = tf.Variable(d2l.zeros((feature_dim, 1)))
-    s_b = tf.Variable(d2l.zeros(1))
-    return ((v_w, s_w), (v_b, s_b))
-
-def adam(params, grads, states, hyperparams):
-    beta1, beta2, eps = 0.9, 0.999, 1e-6
-    for p, (v, s), grad in zip(params, states, grads):
-        v[:].assign(beta1 * v  + (1 - beta1) * grad)
-        s[:].assign(beta2 * s + (1 - beta2) * tf.math.square(grad))
-        v_bias_corr = v / (1 - beta1 ** hyperparams['t'])
-        s_bias_corr = s / (1 - beta2 ** hyperparams['t'])
-        p[:].assign(p - hyperparams['lr'] * v_bias_corr  
-                    / tf.math.sqrt(s_bias_corr) + eps)
-```
 
 We are ready to use Adam to train the model. We use a learning rate of $\eta = 0.01$.
 
 ```{.python .input}
-#@tab all
 data_iter, feature_dim = d2l.get_data_ch11(batch_size=10)
 d2l.train_ch11(adam, init_adam_states(feature_dim),
                {'lr': 0.01, 't': 1}, data_iter, feature_dim);
 ```
 
-A more concise implementation is straightforward since `adam` is one of the algorithms provided as part of the Gluon `trainer` optimization library. Hence we only need to pass configuration parameters for an implementation in Gluon.
+For a more concise implementation, we pass `torch.optim.Adam` and its configuration parameters to our training function.
+
 
 ```{.python .input}
-#@tab mxnet
-d2l.train_concise_ch11('adam', {'learning_rate': 0.01}, data_iter)
-```
-
-```{.python .input}
-#@tab pytorch
 trainer = torch.optim.Adam
 d2l.train_concise_ch11(trainer, {'lr': 0.01}, data_iter)
 ```
 
-```{.python .input}
-#@tab tensorflow
-trainer = tf.keras.optimizers.Adam
-d2l.train_concise_ch11(trainer, {'learning_rate': 0.01}, data_iter)
-```
 
 ## Yogi
 
@@ -152,26 +95,8 @@ $$\mathbf{s}_t \leftarrow \mathbf{s}_{t-1} + (1 - \beta_2) \mathbf{g}_t^2 \odot 
 
 The authors furthermore advise to initialize the momentum on a larger initial batch rather than just initial pointwise estimate. We omit the details since they are not material to the discussion and since even without this convergence remains pretty good.
 
-```{.python .input}
-#@tab mxnet
-def yogi(params, states, hyperparams):
-    beta1, beta2, eps = 0.9, 0.999, 1e-3
-    for p, (v, s) in zip(params, states):
-        v[:] = beta1 * v + (1 - beta1) * p.grad
-        s[:] = s + (1 - beta2) * np.sign(
-            np.square(p.grad) - s) * np.square(p.grad)
-        v_bias_corr = v / (1 - beta1 ** hyperparams['t'])
-        s_bias_corr = s / (1 - beta2 ** hyperparams['t'])
-        p[:] -= hyperparams['lr'] * v_bias_corr / (np.sqrt(s_bias_corr) + eps)
-    hyperparams['t'] += 1
-
-data_iter, feature_dim = d2l.get_data_ch11(batch_size=10)
-d2l.train_ch11(yogi, init_adam_states(feature_dim),
-               {'lr': 0.01, 't': 1}, data_iter, feature_dim);
-```
 
 ```{.python .input}
-#@tab pytorch
 def yogi(params, states, hyperparams):
     beta1, beta2, eps = 0.9, 0.999, 1e-3
     for p, (v, s) in zip(params, states):
@@ -191,24 +116,6 @@ d2l.train_ch11(yogi, init_adam_states(feature_dim),
                {'lr': 0.01, 't': 1}, data_iter, feature_dim);
 ```
 
-```{.python .input}
-#@tab tensorflow
-def yogi(params, grads, states, hyperparams):
-    beta1, beta2, eps = 0.9, 0.999, 1e-6
-    for p, (v, s), grad in zip(params, states, grads):
-        v[:].assign(beta1 * v  + (1 - beta1) * grad)
-        s[:].assign(s + (1 - beta2) * tf.math.sign(
-                   tf.math.square(grad) - s) * tf.math.square(grad))
-        v_bias_corr = v / (1 - beta1 ** hyperparams['t'])
-        s_bias_corr = s / (1 - beta2 ** hyperparams['t'])
-        p[:].assign(p - hyperparams['lr'] * v_bias_corr  
-                    / tf.math.sqrt(s_bias_corr) + eps)
-    hyperparams['t'] += 1
-
-data_iter, feature_dim = d2l.get_data_ch11(batch_size=10)
-d2l.train_ch11(yogi, init_adam_states(feature_dim),
-               {'lr': 0.01, 't': 1}, data_iter, feature_dim);
-```
 
 ## Summary
 
@@ -224,15 +131,5 @@ d2l.train_ch11(yogi, init_adam_states(feature_dim),
 1. Why do you need to reduce the learning rate $\eta$ as we converge?
 1. Try to construct a case for which Adam diverges and Yogi converges?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/358)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1078)
-:end_tab:
-
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1079)
-:end_tab:

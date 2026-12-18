@@ -38,19 +38,8 @@ the choice of the architecture.
 ![This section feeds pretrained GloVe to a CNN-based architecture for sentiment analysis.](../img/nlp-map-sa-cnn.svg)
 :label:`fig_nlp-map-sa-cnn`
 
-```{.python .input}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import gluon, init, np, npx
-from mxnet.gluon import nn
-npx.set_np()
-
-batch_size = 64
-train_iter, test_iter, vocab = d2l.load_data_imdb(batch_size)
-```
 
 ```{.python .input}
-#@tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
@@ -89,7 +78,6 @@ and a kernel tensor `K`,
 it returns the output tensor `Y`.
 
 ```{.python .input}
-#@tab all
 def corr1d(X, K):
     w = K.shape[0]
     Y = d2l.zeros((X.shape[0] - w + 1))
@@ -101,7 +89,6 @@ def corr1d(X, K):
 We can construct the input tensor `X` and the kernel tensor `K` from :numref:`fig_conv1d` to validate the output of the above one-dimensional cross-correlation implementation.
 
 ```{.python .input}
-#@tab all
 X, K = d2l.tensor([0, 1, 2, 3, 4, 5, 6]), d2l.tensor([1, 2])
 corr1d(X, K)
 ```
@@ -124,7 +111,6 @@ We can implement the one-dimensional cross-correlation operation for multiple in
 and validate the results in :numref:`fig_conv1d_channel`.
 
 ```{.python .input}
-#@tab all
 def corr1d_multi_in(X, K):
     # First, iterate through the 0th dimension (channel dimension) of `X` and
     # `K`. Then, add them together
@@ -233,8 +219,6 @@ which is finally transformed
 into a 2-dimensional output vector
 for binary sentiment predictions.
 
-
-
 ### Defining the Model
 
 We implement the textCNN model in the following class.
@@ -246,45 +230,8 @@ we also use two embedding layers:
 one with trainable weights and the other
 with fixed weights.
 
-```{.python .input}
-#@tab mxnet
-class TextCNN(nn.Block):
-    def __init__(self, vocab_size, embed_size, kernel_sizes, num_channels,
-                 **kwargs):
-        super(TextCNN, self).__init__(**kwargs)
-        self.embedding = nn.Embedding(vocab_size, embed_size)
-        # The embedding layer not to be trained
-        self.constant_embedding = nn.Embedding(vocab_size, embed_size)
-        self.dropout = nn.Dropout(0.5)
-        self.decoder = nn.Dense(2)
-        # The max-over-time pooling layer has no parameters, so this instance
-        # can be shared
-        self.pool = nn.GlobalMaxPool1D()
-        # Create multiple one-dimensional convolutional layers
-        self.convs = nn.Sequential()
-        for c, k in zip(num_channels, kernel_sizes):
-            self.convs.add(nn.Conv1D(c, k, activation='relu'))
-
-    def forward(self, inputs):
-        # Concatenate two embedding layer outputs with shape (batch size, no.
-        # of tokens, token vector dimension) along vectors
-        embeddings = np.concatenate((
-            self.embedding(inputs), self.constant_embedding(inputs)), axis=2)
-        # Per the input format of one-dimensional convolutional layers,
-        # rearrange the tensor so that the second dimension stores channels
-        embeddings = embeddings.transpose(0, 2, 1)
-        # For each one-dimensional convolutional layer, after max-over-time
-        # pooling, a tensor of shape (batch size, no. of channels, 1) is
-        # obtained. Remove the last dimension and concatenate along channels
-        encoding = np.concatenate([
-            np.squeeze(self.pool(conv(embeddings)), axis=-1)
-            for conv in self.convs], axis=1)
-        outputs = self.decoder(self.dropout(encoding))
-        return outputs
-```
 
 ```{.python .input}
-#@tab pytorch
 class TextCNN(nn.Module):
     def __init__(self, vocab_size, embed_size, kernel_sizes, num_channels,
                  **kwargs):
@@ -324,16 +271,8 @@ class TextCNN(nn.Module):
 Let's create a textCNN instance.
 It has 3 convolutional layers with kernel widths of 3, 4, and 5, all with 100 output channels.
 
-```{.python .input}
-#@tab mxnet
-embed_size, kernel_sizes, nums_channels = 100, [3, 4, 5], [100, 100, 100]
-devices = d2l.try_all_gpus()
-net = TextCNN(len(vocab), embed_size, kernel_sizes, nums_channels)
-net.initialize(init.Xavier(), ctx=devices)
-```
 
 ```{.python .input}
-#@tab pytorch
 embed_size, kernel_sizes, nums_channels = 100, [3, 4, 5], [100, 100, 100]
 devices = d2l.try_all_gpus()
 net = TextCNN(len(vocab), embed_size, kernel_sizes, nums_channels)
@@ -354,17 +293,8 @@ These token representations (embedding weights)
 will be trained in `embedding`
 and fixed in `constant_embedding`.
 
-```{.python .input}
-#@tab mxnet
-glove_embedding = d2l.TokenEmbedding('glove.6b.100d')
-embeds = glove_embedding[vocab.idx_to_token]
-net.embedding.weight.set_data(embeds)
-net.constant_embedding.weight.set_data(embeds)
-net.constant_embedding.collect_params().setattr('grad_req', 'null')
-```
 
 ```{.python .input}
-#@tab pytorch
 glove_embedding = d2l.TokenEmbedding('glove.6b.100d')
 embeds = glove_embedding[vocab.idx_to_token]
 net.embedding.weight.data.copy_(embeds)
@@ -376,16 +306,8 @@ net.constant_embedding.weight.requires_grad = False
 
 Now we can train the textCNN model for sentiment analysis.
 
-```{.python .input}
-#@tab mxnet
-lr, num_epochs = 0.001, 5
-trainer = gluon.Trainer(net.collect_params(), 'adam', {'learning_rate': lr})
-loss = gluon.loss.SoftmaxCrossEntropyLoss()
-d2l.train_ch13(net, train_iter, test_iter, loss, trainer, num_epochs, devices)
-```
 
 ```{.python .input}
-#@tab pytorch
 lr, num_epochs = 0.001, 5
 trainer = torch.optim.Adam(net.parameters(), lr=lr)
 loss = nn.CrossEntropyLoss(reduction="none")
@@ -395,12 +317,10 @@ d2l.train_ch13(net, train_iter, test_iter, loss, trainer, num_epochs, devices)
 Below we use the trained model to predict the sentiment for two simple sentences.
 
 ```{.python .input}
-#@tab all
 d2l.predict_sentiment(net, vocab, 'this movie is so great')
 ```
 
 ```{.python .input}
-#@tab all
 d2l.predict_sentiment(net, vocab, 'this movie is so bad')
 ```
 
@@ -418,10 +338,5 @@ d2l.predict_sentiment(net, vocab, 'this movie is so bad')
 1. Can you further improve the classification accuracy of the model by using the methods introduced in the exercises of :numref:`sec_sentiment_rnn`?
 1. Add positional encoding in the input representations. Does it improve the classification accuracy?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/393)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1425)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select('mxnet', 'pytorch', 'tensorflow', 'jax')
-```
-
 # The Encoder--Decoder Architecture
 :label:`sec_encoder-decoder`
 
@@ -39,28 +34,10 @@ in subsequent sections,
 this section will convert this architecture
 into an interface that will be implemented later.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet.gluon import nn
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
 ```
 
 ## (**Encoder**)
@@ -71,20 +48,8 @@ the encoder takes variable-length sequences as input `X`.
 The implementation will be provided
 by any model that inherits this base `Encoder` class.
 
-```{.python .input}
-%%tab mxnet
-class Encoder(nn.Block):  #@save
-    """The base encoder interface for the encoder--decoder architecture."""
-    def __init__(self):
-        super().__init__()
-
-    # Later there can be additional arguments (e.g., length excluding padding)
-    def forward(self, X, *args):
-        raise NotImplementedError
-```
 
 ```{.python .input}
-%%tab pytorch
 class Encoder(nn.Module):  #@save
     """The base encoder interface for the encoder--decoder architecture."""
     def __init__(self):
@@ -92,30 +57,6 @@ class Encoder(nn.Module):  #@save
 
     # Later there can be additional arguments (e.g., length excluding padding)
     def forward(self, X, *args):
-        raise NotImplementedError
-```
-
-```{.python .input}
-%%tab tensorflow
-class Encoder(tf.keras.layers.Layer):  #@save
-    """The base encoder interface for the encoder--decoder architecture."""
-    def __init__(self):
-        super().__init__()
-
-    # Later there can be additional arguments (e.g., length excluding padding)
-    def call(self, X, *args):
-        raise NotImplementedError
-```
-
-```{.python .input}
-%%tab jax
-class Encoder(nn.Module):  #@save
-    """The base encoder interface for the encoder--decoder architecture."""
-    def setup(self):
-        raise NotImplementedError
-
-    # Later there can be additional arguments (e.g., length excluding padding)
-    def __call__(self, X, *args):
         raise NotImplementedError
 ```
 
@@ -136,23 +77,8 @@ every time the decoder may map an input
 and the encoded state
 into an output token at the current time step.
 
-```{.python .input}
-%%tab mxnet
-class Decoder(nn.Block):  #@save
-    """The base decoder interface for the encoder--decoder architecture."""
-    def __init__(self):
-        super().__init__()
-
-    # Later there can be additional arguments (e.g., length excluding padding)
-    def init_state(self, enc_all_outputs, *args):
-        raise NotImplementedError
-
-    def forward(self, X, state):
-        raise NotImplementedError
-```
 
 ```{.python .input}
-%%tab pytorch
 class Decoder(nn.Module):  #@save
     """The base decoder interface for the encoder--decoder architecture."""
     def __init__(self):
@@ -163,36 +89,6 @@ class Decoder(nn.Module):  #@save
         raise NotImplementedError
 
     def forward(self, X, state):
-        raise NotImplementedError
-```
-
-```{.python .input}
-%%tab tensorflow
-class Decoder(tf.keras.layers.Layer):  #@save
-    """The base decoder interface for the encoder--decoder architecture."""
-    def __init__(self):
-        super().__init__()
-
-    # Later there can be additional arguments (e.g., length excluding padding)
-    def init_state(self, enc_all_outputs, *args):
-        raise NotImplementedError
-
-    def call(self, X, state):
-        raise NotImplementedError
-```
-
-```{.python .input}
-%%tab jax
-class Decoder(nn.Module):  #@save
-    """The base decoder interface for the encoder--decoder architecture."""
-    def setup(self):
-        raise NotImplementedError
-
-    # Later there can be additional arguments (e.g., length excluding padding)
-    def init_state(self, enc_all_outputs, *args):
-        raise NotImplementedError
-
-    def __call__(self, X, state):
         raise NotImplementedError
 ```
 
@@ -205,7 +101,6 @@ and this state will be further used
 by the decoder as one of its input.
 
 ```{.python .input}
-%%tab mxnet, pytorch
 class EncoderDecoder(d2l.Classifier):  #@save
     """The base class for the encoder--decoder architecture."""
     def __init__(self, encoder, decoder):
@@ -218,37 +113,6 @@ class EncoderDecoder(d2l.Classifier):  #@save
         dec_state = self.decoder.init_state(enc_all_outputs, *args)
         # Return decoder output only
         return self.decoder(dec_X, dec_state)[0]
-```
-
-```{.python .input}
-%%tab tensorflow
-class EncoderDecoder(d2l.Classifier):  #@save
-    """The base class for the encoder--decoder architecture."""
-    def __init__(self, encoder, decoder):
-        super().__init__()
-        self.encoder = encoder
-        self.decoder = decoder
-
-    def call(self, enc_X, dec_X, *args):
-        enc_all_outputs = self.encoder(enc_X, *args, training=True)
-        dec_state = self.decoder.init_state(enc_all_outputs, *args)
-        # Return decoder output only
-        return self.decoder(dec_X, dec_state, training=True)[0]
-```
-
-```{.python .input}
-%%tab jax
-class EncoderDecoder(d2l.Classifier):  #@save
-    """The base class for the encoder--decoder architecture."""
-    encoder: nn.Module
-    decoder: nn.Module
-    training: bool
-
-    def __call__(self, enc_X, dec_X, *args):
-        enc_all_outputs = self.encoder(enc_X, *args, training=self.training)
-        dec_state = self.decoder.init_state(enc_all_outputs, *args)
-        # Return decoder output only
-        return self.decoder(dec_X, dec_state, training=self.training)[0]
 ```
 
 In the next section,
@@ -275,18 +139,5 @@ to a variable-length sequence.
 1. Suppose that we use neural networks to implement the encoder--decoder architecture. Do the encoder and the decoder have to be the same type of neural network?
 1. Besides machine translation, can you think of another application where the encoder--decoder architecture can be applied?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/341)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1061)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/3864)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18021)
-:end_tab:

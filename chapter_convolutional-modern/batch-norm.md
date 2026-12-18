@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Batch Normalization
 :label:`sec_batch_norm`
 
@@ -14,35 +9,11 @@ Together with residual blocks---covered later in :numref:`sec_resnet`---batch no
 has made it possible for practitioners to routinely train networks with over 100 layers.
 A secondary (serendipitous) benefit of batch normalization lies in its inherent regularization.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import autograd, np, npx, init
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-from functools import partial
-from jax import numpy as jnp
-import jax
-import optax
 ```
 
 ## Training Deep Networks
@@ -274,38 +245,8 @@ Recall that dropout also exhibits this characteristic.
 
 To see how batch normalization works in practice, we implement one from scratch below.
 
-```{.python .input}
-%%tab mxnet
-def batch_norm(X, gamma, beta, moving_mean, moving_var, eps, momentum):
-    # Use autograd to determine whether we are in training mode
-    if not autograd.is_training():
-        # In prediction mode, use mean and variance obtained by moving average
-        X_hat = (X - moving_mean) / np.sqrt(moving_var + eps)
-    else:
-        assert len(X.shape) in (2, 4)
-        if len(X.shape) == 2:
-            # When using a fully connected layer, calculate the mean and
-            # variance on the feature dimension
-            mean = X.mean(axis=0)
-            var = ((X - mean) ** 2).mean(axis=0)
-        else:
-            # When using a two-dimensional convolutional layer, calculate the
-            # mean and variance on the channel dimension (axis=1). Here we
-            # need to maintain the shape of X, so that the broadcasting
-            # operation can be carried out later
-            mean = X.mean(axis=(0, 2, 3), keepdims=True)
-            var = ((X - mean) ** 2).mean(axis=(0, 2, 3), keepdims=True)
-        # In training mode, the current mean and variance are used 
-        X_hat = (X - mean) / np.sqrt(var + eps)
-        # Update the mean and variance using moving average
-        moving_mean = (1.0 - momentum) * moving_mean + momentum * mean
-        moving_var = (1.0 - momentum) * moving_var + momentum * var
-    Y = gamma * X_hat + beta  # Scale and shift
-    return Y, moving_mean, moving_var
-```
 
 ```{.python .input}
-%%tab pytorch
 def batch_norm(X, gamma, beta, moving_mean, moving_var, eps, momentum):
     # Use is_grad_enabled to determine whether we are in training mode
     if not torch.is_grad_enabled():
@@ -334,50 +275,6 @@ def batch_norm(X, gamma, beta, moving_mean, moving_var, eps, momentum):
     return Y, moving_mean.data, moving_var.data
 ```
 
-```{.python .input}
-%%tab tensorflow
-def batch_norm(X, gamma, beta, moving_mean, moving_var, eps):
-    # Compute reciprocal of square root of the moving variance elementwise
-    inv = tf.cast(tf.math.rsqrt(moving_var + eps), X.dtype)
-    # Scale and shift
-    inv *= gamma
-    Y = X * inv + (beta - moving_mean * inv)
-    return Y
-```
-
-```{.python .input}
-%%tab jax
-def batch_norm(X, deterministic, gamma, beta, moving_mean, moving_var, eps,
-               momentum):
-    # Use `deterministic` to determine whether the current mode is training
-    # mode or prediction mode
-    if deterministic:
-        # In prediction mode, use mean and variance obtained by moving average
-        # `linen.Module.variables` have a `value` attribute containing the array
-        X_hat = (X - moving_mean.value) / jnp.sqrt(moving_var.value + eps)
-    else:
-        assert len(X.shape) in (2, 4)
-        if len(X.shape) == 2:
-            # When using a fully connected layer, calculate the mean and
-            # variance on the feature dimension
-            mean = X.mean(axis=0)
-            var = ((X - mean) ** 2).mean(axis=0)
-        else:
-            # When using a two-dimensional convolutional layer, calculate the
-            # mean and variance on the channel dimension (axis=1). Here we
-            # need to maintain the shape of `X`, so that the broadcasting
-            # operation can be carried out later
-            mean = X.mean(axis=(0, 2, 3), keepdims=True)
-            var = ((X - mean) ** 2).mean(axis=(0, 2, 3), keepdims=True)
-        # In training mode, the current mean and variance are used
-        X_hat = (X - mean) / jnp.sqrt(var + eps)
-        # Update the mean and variance using moving average
-        moving_mean.value = momentum * moving_mean.value + (1.0 - momentum) * mean
-        moving_var.value = momentum * moving_var.value + (1.0 - momentum) * var
-    Y = gamma * X_hat + beta  # Scale and shift
-    return Y
-```
-
 We can now [**create a proper `BatchNorm` layer.**]
 Our layer will maintain proper parameters
 for scale `gamma` and shift `beta`,
@@ -401,42 +298,8 @@ thus we need to specify the number of features throughout.
 By now all modern deep learning frameworks offer automatic detection of size and shape in the
 high-level batch normalization APIs (in practice we will use this instead).
 
-```{.python .input}
-%%tab mxnet
-class BatchNorm(nn.Block):
-    # `num_features`: the number of outputs for a fully connected layer
-    # or the number of output channels for a convolutional layer. `num_dims`:
-    # 2 for a fully connected layer and 4 for a convolutional layer
-    def __init__(self, num_features, num_dims, **kwargs):
-        super().__init__(**kwargs)
-        if num_dims == 2:
-            shape = (1, num_features)
-        else:
-            shape = (1, num_features, 1, 1)
-        # The scale parameter and the shift parameter (model parameters) are
-        # initialized to 1 and 0, respectively
-        self.gamma = self.params.get('gamma', shape=shape, init=init.One())
-        self.beta = self.params.get('beta', shape=shape, init=init.Zero())
-        # The variables that are not model parameters are initialized to 0 and
-        # 1
-        self.moving_mean = np.zeros(shape)
-        self.moving_var = np.ones(shape)
-
-    def forward(self, X):
-        # If `X` is not on the main memory, copy `moving_mean` and
-        # `moving_var` to the device where `X` is located
-        if self.moving_mean.ctx != X.ctx:
-            self.moving_mean = self.moving_mean.copyto(X.ctx)
-            self.moving_var = self.moving_var.copyto(X.ctx)
-        # Save the updated `moving_mean` and `moving_var`
-        Y, self.moving_mean, self.moving_var = batch_norm(
-            X, self.gamma.data(), self.beta.data(), self.moving_mean,
-            self.moving_var, eps=1e-12, momentum=0.1)
-        return Y
-```
 
 ```{.python .input}
-%%tab pytorch
 class BatchNorm(nn.Module):
     # num_features: the number of outputs for a fully connected layer or the
     # number of output channels for a convolutional layer. num_dims: 2 for a
@@ -469,91 +332,6 @@ class BatchNorm(nn.Module):
         return Y
 ```
 
-```{.python .input}
-%%tab tensorflow
-class BatchNorm(tf.keras.layers.Layer):
-    def __init__(self, **kwargs):
-        super(BatchNorm, self).__init__(**kwargs)
-
-    def build(self, input_shape):
-        weight_shape = [input_shape[-1], ]
-        # The scale parameter and the shift parameter (model parameters) are
-        # initialized to 1 and 0, respectively
-        self.gamma = self.add_weight(name='gamma', shape=weight_shape,
-            initializer=tf.initializers.ones, trainable=True)
-        self.beta = self.add_weight(name='beta', shape=weight_shape,
-            initializer=tf.initializers.zeros, trainable=True)
-        # The variables that are not model parameters are initialized to 0
-        self.moving_mean = self.add_weight(name='moving_mean',
-            shape=weight_shape, initializer=tf.initializers.zeros,
-            trainable=False)
-        self.moving_variance = self.add_weight(name='moving_variance',
-            shape=weight_shape, initializer=tf.initializers.ones,
-            trainable=False)
-        super(BatchNorm, self).build(input_shape)
-
-    def assign_moving_average(self, variable, value):
-        momentum = 0.1
-        delta = (1.0 - momentum) * variable + momentum * value
-        return variable.assign(delta)
-
-    @tf.function
-    def call(self, inputs, training):
-        if training:
-            axes = list(range(len(inputs.shape) - 1))
-            batch_mean = tf.reduce_mean(inputs, axes, keepdims=True)
-            batch_variance = tf.reduce_mean(tf.math.squared_difference(
-                inputs, tf.stop_gradient(batch_mean)), axes, keepdims=True)
-            batch_mean = tf.squeeze(batch_mean, axes)
-            batch_variance = tf.squeeze(batch_variance, axes)
-            mean_update = self.assign_moving_average(
-                self.moving_mean, batch_mean)
-            variance_update = self.assign_moving_average(
-                self.moving_variance, batch_variance)
-            self.add_update(mean_update)
-            self.add_update(variance_update)
-            mean, variance = batch_mean, batch_variance
-        else:
-            mean, variance = self.moving_mean, self.moving_variance
-        output = batch_norm(inputs, moving_mean=mean, moving_var=variance,
-            beta=self.beta, gamma=self.gamma, eps=1e-5)
-        return output
-```
-
-```{.python .input}
-%%tab jax
-class BatchNorm(nn.Module):
-    # `num_features`: the number of outputs for a fully connected layer
-    # or the number of output channels for a convolutional layer.
-    # `num_dims`: 2 for a fully connected layer and 4 for a convolutional layer
-    # Use `deterministic` to determine whether the current mode is training
-    # mode or prediction mode
-    num_features: int
-    num_dims: int
-    deterministic: bool = False
-
-    @nn.compact
-    def __call__(self, X):
-        if self.num_dims == 2:
-            shape = (1, self.num_features)
-        else:
-            shape = (1, 1, 1, self.num_features)
-
-        # The scale parameter and the shift parameter (model parameters) are
-        # initialized to 1 and 0, respectively
-        gamma = self.param('gamma', jax.nn.initializers.ones, shape)
-        beta = self.param('beta', jax.nn.initializers.zeros, shape)
-
-        # The variables that are not model parameters are initialized to 0 and
-        # 1. Save them to the 'batch_stats' collection
-        moving_mean = self.variable('batch_stats', 'moving_mean', jnp.zeros, shape)
-        moving_var = self.variable('batch_stats', 'moving_var', jnp.ones, shape)
-        Y = batch_norm(X, self.deterministic, gamma, beta,
-                       moving_mean, moving_var, eps=1e-5, momentum=0.9)
-
-        return Y
-```
-
 We used `momentum` to govern the aggregation over past mean and variance estimates. This is somewhat of a misnomer as it has nothing whatsoever to do with the *momentum* term of optimization. Nonetheless, it is the commonly adopted name for this term and in deference to API naming convention we use the same variable name in our code.
 
 ## [**LeNet with Batch Normalization**]
@@ -565,148 +343,40 @@ after the convolutional layers or fully connected layers
 but before the corresponding activation functions.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 class BNLeNetScratch(d2l.Classifier):
     def __init__(self, lr=0.1, num_classes=10):
         super().__init__()
         self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.net = nn.Sequential()
-            self.net.add(
-                nn.Conv2D(6, kernel_size=5), BatchNorm(6, num_dims=4),
-                nn.Activation('sigmoid'),
-                nn.AvgPool2D(pool_size=2, strides=2),
-                nn.Conv2D(16, kernel_size=5), BatchNorm(16, num_dims=4),
-                nn.Activation('sigmoid'),
-                nn.AvgPool2D(pool_size=2, strides=2), nn.Dense(120),
-                BatchNorm(120, num_dims=2), nn.Activation('sigmoid'),
-                nn.Dense(84), BatchNorm(84, num_dims=2),
-                nn.Activation('sigmoid'), nn.Dense(num_classes))
-            self.initialize()
-        if tab.selected('pytorch'):
-            self.net = nn.Sequential(
-                nn.LazyConv2d(6, kernel_size=5), BatchNorm(6, num_dims=4),
-                nn.Sigmoid(), nn.AvgPool2d(kernel_size=2, stride=2),
-                nn.LazyConv2d(16, kernel_size=5), BatchNorm(16, num_dims=4),
-                nn.Sigmoid(), nn.AvgPool2d(kernel_size=2, stride=2),
-                nn.Flatten(), nn.LazyLinear(120),
-                BatchNorm(120, num_dims=2), nn.Sigmoid(), nn.LazyLinear(84),
-                BatchNorm(84, num_dims=2), nn.Sigmoid(),
-                nn.LazyLinear(num_classes))
-        if tab.selected('tensorflow'):
-            self.net = tf.keras.models.Sequential([
-                tf.keras.layers.Conv2D(filters=6, kernel_size=5,
-                                       input_shape=(28, 28, 1)),
-                BatchNorm(), tf.keras.layers.Activation('sigmoid'),
-                tf.keras.layers.AvgPool2D(pool_size=2, strides=2),
-                tf.keras.layers.Conv2D(filters=16, kernel_size=5),
-                BatchNorm(), tf.keras.layers.Activation('sigmoid'),
-                tf.keras.layers.AvgPool2D(pool_size=2, strides=2),
-                tf.keras.layers.Flatten(), tf.keras.layers.Dense(120),
-                BatchNorm(), tf.keras.layers.Activation('sigmoid'),
-                tf.keras.layers.Dense(84), BatchNorm(),
-                tf.keras.layers.Activation('sigmoid'),
-                tf.keras.layers.Dense(num_classes)])
-```
-
-```{.python .input}
-%%tab jax
-class BNLeNetScratch(d2l.Classifier):
-    lr: float = 0.1
-    num_classes: int = 10
-    training: bool = True
-
-    def setup(self):
-        self.net = nn.Sequential([
-            nn.Conv(6, kernel_size=(5, 5)),
-            BatchNorm(6, num_dims=4, deterministic=not self.training),
-            nn.sigmoid,
-            lambda x: nn.avg_pool(x, window_shape=(2, 2), strides=(2, 2)),
-            nn.Conv(16, kernel_size=(5, 5)),
-            BatchNorm(16, num_dims=4, deterministic=not self.training),
-            nn.sigmoid,
-            lambda x: nn.avg_pool(x, window_shape=(2, 2), strides=(2, 2)),
-            lambda x: x.reshape((x.shape[0], -1)),
-            nn.Dense(120),
-            BatchNorm(120, num_dims=2, deterministic=not self.training),
-            nn.sigmoid,
-            nn.Dense(84),
-            BatchNorm(84, num_dims=2, deterministic=not self.training),
-            nn.sigmoid,
-            nn.Dense(self.num_classes)])
-```
-
-:begin_tab:`jax`
-Since `BatchNorm` layers need to calculate the batch statistics
-(mean and variance), Flax keeps track of the `batch_stats` dictionary, updating
-them with every minibatch. Collections like `batch_stats` can be stored in the
-`TrainState` object (in the `d2l.Trainer` class defined in
-:numref:`oo-design-training`) as an attribute and during the model's forward pass,
-these should be passed to the `mutable` argument, so that Flax returns the mutated
-variables.
-:end_tab:
-
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(d2l.Classifier)  #@save
-@partial(jax.jit, static_argnums=(0, 5))
-def loss(self, params, X, Y, state, averaged=True):
-    Y_hat, updates = state.apply_fn({'params': params,
-                                     'batch_stats': state.batch_stats},
-                                    *X, mutable=['batch_stats'],
-                                    rngs={'dropout': state.dropout_rng})
-    Y_hat = d2l.reshape(Y_hat, (-1, Y_hat.shape[-1]))
-    Y = d2l.reshape(Y, (-1,))
-    fn = optax.softmax_cross_entropy_with_integer_labels
-    return (fn(Y_hat, Y).mean(), updates) if averaged else (fn(Y_hat, Y), updates)
+        self.net = nn.Sequential(
+            nn.LazyConv2d(6, kernel_size=5), BatchNorm(6, num_dims=4),
+            nn.Sigmoid(), nn.AvgPool2d(kernel_size=2, stride=2),
+            nn.LazyConv2d(16, kernel_size=5), BatchNorm(16, num_dims=4),
+            nn.Sigmoid(), nn.AvgPool2d(kernel_size=2, stride=2),
+            nn.Flatten(), nn.LazyLinear(120),
+            BatchNorm(120, num_dims=2), nn.Sigmoid(), nn.LazyLinear(84),
+            BatchNorm(84, num_dims=2), nn.Sigmoid(),
+            nn.LazyLinear(num_classes))
 ```
 
 As before, we will [**train our network on the Fashion-MNIST dataset**].
 This code is virtually identical to that when we first trained LeNet.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 trainer = d2l.Trainer(max_epochs=10, num_gpus=1)
 data = d2l.FashionMNIST(batch_size=128)
 model = BNLeNetScratch(lr=0.1)
-if tab.selected('pytorch'):
-    model.apply_init([next(iter(data.get_dataloader(True)))[0]], d2l.init_cnn)
+model.apply_init([next(iter(data.get_dataloader(True)))[0]], d2l.init_cnn)
 trainer.fit(model, data)
 ```
 
-```{.python .input}
-%%tab tensorflow
-trainer = d2l.Trainer(max_epochs=10)
-data = d2l.FashionMNIST(batch_size=128)
-with d2l.try_gpu():
-    model = BNLeNetScratch(lr=0.5)
-    trainer.fit(model, data)
-```
 
 Let's [**have a look at the scale parameter `gamma`
 and the shift parameter `beta`**] learned
 from the first batch normalization layer.
 
-```{.python .input}
-%%tab mxnet
-model.net[1].gamma.data().reshape(-1,), model.net[1].beta.data().reshape(-1,)
-```
 
 ```{.python .input}
-%%tab pytorch
 model.net[1].gamma.reshape((-1,)), model.net[1].beta.reshape((-1,))
-```
-
-```{.python .input}
-%%tab tensorflow
-tf.reshape(model.net.layers[1].gamma, (-1,)), tf.reshape(
-    model.net.layers[1].beta, (-1,))
-```
-
-```{.python .input}
-%%tab jax
-trainer.state.params['net']['layers_1']['gamma'].reshape((-1,)), \
-trainer.state.params['net']['layers_1']['beta'].reshape((-1,))
 ```
 
 ## [**Concise Implementation**]
@@ -718,79 +388,20 @@ The code looks virtually identical
 to our implementation above, except that we no longer need to provide additional arguments for it to get the dimensions right.
 
 ```{.python .input}
-%%tab pytorch, tensorflow, mxnet
 class BNLeNet(d2l.Classifier):
     def __init__(self, lr=0.1, num_classes=10):
         super().__init__()
         self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.net = nn.Sequential()
-            self.net.add(
-                nn.Conv2D(6, kernel_size=5), nn.BatchNorm(),
-                nn.Activation('sigmoid'),
-                nn.AvgPool2D(pool_size=2, strides=2),
-                nn.Conv2D(16, kernel_size=5), nn.BatchNorm(),
-                nn.Activation('sigmoid'),
-                nn.AvgPool2D(pool_size=2, strides=2),
-                nn.Dense(120), nn.BatchNorm(), nn.Activation('sigmoid'),
-                nn.Dense(84), nn.BatchNorm(), nn.Activation('sigmoid'),
-                nn.Dense(num_classes))
-            self.initialize()
-        if tab.selected('pytorch'):
-            self.net = nn.Sequential(
-                nn.LazyConv2d(6, kernel_size=5), nn.LazyBatchNorm2d(),
-                nn.Sigmoid(), nn.AvgPool2d(kernel_size=2, stride=2),
-                nn.LazyConv2d(16, kernel_size=5), nn.LazyBatchNorm2d(),
-                nn.Sigmoid(), nn.AvgPool2d(kernel_size=2, stride=2),
-                nn.Flatten(), nn.LazyLinear(120), nn.LazyBatchNorm1d(),
-                nn.Sigmoid(), nn.LazyLinear(84), nn.LazyBatchNorm1d(),
-                nn.Sigmoid(), nn.LazyLinear(num_classes))
-        if tab.selected('tensorflow'):
-            self.net = tf.keras.models.Sequential([
-                tf.keras.layers.Conv2D(filters=6, kernel_size=5,
-                                       input_shape=(28, 28, 1)),
-                tf.keras.layers.BatchNormalization(),
-                tf.keras.layers.Activation('sigmoid'),
-                tf.keras.layers.AvgPool2D(pool_size=2, strides=2),
-                tf.keras.layers.Conv2D(filters=16, kernel_size=5),
-                tf.keras.layers.BatchNormalization(),
-                tf.keras.layers.Activation('sigmoid'),
-                tf.keras.layers.AvgPool2D(pool_size=2, strides=2),
-                tf.keras.layers.Flatten(), tf.keras.layers.Dense(120),
-                tf.keras.layers.BatchNormalization(),
-                tf.keras.layers.Activation('sigmoid'),
-                tf.keras.layers.Dense(84),
-                tf.keras.layers.BatchNormalization(),
-                tf.keras.layers.Activation('sigmoid'),
-                tf.keras.layers.Dense(num_classes)])
+        self.net = nn.Sequential(
+            nn.LazyConv2d(6, kernel_size=5), nn.LazyBatchNorm2d(),
+            nn.Sigmoid(), nn.AvgPool2d(kernel_size=2, stride=2),
+            nn.LazyConv2d(16, kernel_size=5), nn.LazyBatchNorm2d(),
+            nn.Sigmoid(), nn.AvgPool2d(kernel_size=2, stride=2),
+            nn.Flatten(), nn.LazyLinear(120), nn.LazyBatchNorm1d(),
+            nn.Sigmoid(), nn.LazyLinear(84), nn.LazyBatchNorm1d(),
+            nn.Sigmoid(), nn.LazyLinear(num_classes))
 ```
 
-```{.python .input}
-%%tab jax
-class BNLeNet(d2l.Classifier):
-    lr: float = 0.1
-    num_classes: int = 10
-    training: bool = True
-
-    def setup(self):
-        self.net = nn.Sequential([
-            nn.Conv(6, kernel_size=(5, 5)),
-            nn.BatchNorm(not self.training),
-            nn.sigmoid,
-            lambda x: nn.avg_pool(x, window_shape=(2, 2), strides=(2, 2)),
-            nn.Conv(16, kernel_size=(5, 5)),
-            nn.BatchNorm(not self.training),
-            nn.sigmoid,
-            lambda x: nn.avg_pool(x, window_shape=(2, 2), strides=(2, 2)),
-            lambda x: x.reshape((x.shape[0], -1)),
-            nn.Dense(120),
-            nn.BatchNorm(not self.training),
-            nn.sigmoid,
-            nn.Dense(84),
-            nn.BatchNorm(not self.training),
-            nn.sigmoid,
-            nn.Dense(self.num_classes)])
-```
 
 Below, we [**use the same hyperparameters to train our model.**]
 Note that as usual, the high-level API variant runs much faster
@@ -798,23 +409,13 @@ because its code has been compiled to C++ or CUDA
 while our custom implementation must be interpreted by Python.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 trainer = d2l.Trainer(max_epochs=10, num_gpus=1)
 data = d2l.FashionMNIST(batch_size=128)
 model = BNLeNet(lr=0.1)
-if tab.selected('pytorch'):
-    model.apply_init([next(iter(data.get_dataloader(True)))[0]], d2l.init_cnn)
+model.apply_init([next(iter(data.get_dataloader(True)))[0]], d2l.init_cnn)
 trainer.fit(model, data)
 ```
 
-```{.python .input}
-%%tab tensorflow
-trainer = d2l.Trainer(max_epochs=10)
-data = d2l.FashionMNIST(batch_size=128)
-with d2l.try_gpu():
-    model = BNLeNet(lr=0.5)
-    trainer.fit(model, data)
-```
 
 ## Discussion
 
@@ -916,18 +517,5 @@ On a more practical note, there are a number of aspects worth remembering about 
     1. Does a sparsification compression act as a regularizer?
     1. Are there other projections (e.g., convex cone, symmetry group-specific transforms) that you can use?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/83)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/84)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/330)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18005)
-:end_tab:

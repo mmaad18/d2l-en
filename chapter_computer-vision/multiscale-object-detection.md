@@ -43,21 +43,8 @@ To demonstrate how to generate anchor boxes
 at multiple scales, let's read an image.
 Its height and width are 561 and 728 pixels, respectively.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import image, np, npx
-
-npx.set_np()
-
-img = image.imread('../img/catdog.jpg')
-h, w = img.shape[:2]
-h, w
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
@@ -96,20 +83,8 @@ Centered on these uniformly sampled pixels,
 anchor boxes of scale `s` (assuming the length of the list `s` is 1) and different aspect ratios (`ratios`)
 will be generated.
 
-```{.python .input}
-#@tab mxnet
-def display_anchors(fmap_w, fmap_h, s):
-    d2l.set_figsize()
-    # Values on the first two dimensions do not affect the output
-    fmap = np.zeros((1, 10, fmap_h, fmap_w))
-    anchors = npx.multibox_prior(fmap, sizes=s, ratios=[1, 2, 0.5])
-    bbox_scale = np.array((w, h, w, h))
-    d2l.show_bboxes(d2l.plt.imshow(img.asnumpy()).axes,
-                    anchors[0] * bbox_scale)
-```
 
 ```{.python .input}
-#@tab pytorch
 def display_anchors(fmap_w, fmap_h, s):
     d2l.set_figsize()
     # Values on the first two dimensions do not affect the output
@@ -128,7 +103,6 @@ and the height and width of the feature map are set to 4. We can see
 that the centers of the anchor boxes in 4 rows and 4 columns on the image are uniformly distributed.
 
 ```{.python .input}
-#@tab all
 display_anchors(fmap_w=4, fmap_h=4, s=[0.15])
 ```
 
@@ -136,14 +110,12 @@ We move on to [**reduce the height and width of the feature map by half and use 
 some anchor boxes will overlap with each other.
 
 ```{.python .input}
-#@tab all
 display_anchors(fmap_w=2, fmap_h=2, s=[0.4])
 ```
 
 Finally, we [**further reduce the height and width of the feature map by half and increase the anchor box scale to 0.8**]. Now the center of the anchor box is the center of the image.
 
 ```{.python .input}
-#@tab all
 display_anchors(fmap_w=1, fmap_h=1, s=[0.8])
 ```
 
@@ -211,9 +183,6 @@ for multiscale object detection.
 We will show how this works through a concrete example
 in :numref:`sec_ssd`.
 
-
-
-
 ## Summary
 
 * At multiple scales, we can generate anchor boxes with different sizes to detect objects with different sizes.
@@ -228,11 +197,4 @@ in :numref:`sec_ssd`.
 1. At the first scale (`fmap_w=4, fmap_h=4`) in the experiments in :numref:`subsec_multiscale-anchor-boxes`, generate uniformly distributed anchor boxes that may overlap.
 1. Given a feature map variable with shape $1 \times c \times h \times w$, where $c$, $h$, and $w$ are the number of channels, height, and width of the feature maps, respectively. How can you transform this variable into the classes and offsets of anchor boxes? What is the shape of the output?
 
-
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/371)
-:end_tab:
-
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1607)
-:end_tab:

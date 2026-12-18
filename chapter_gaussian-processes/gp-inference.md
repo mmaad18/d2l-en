@@ -1,9 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(["pytorch"])
-#required_libs("gpytorch")
-```
-
 # Gaussian Process Inference
 
 In this section, we will show how to perform posterior inference and make predictions using the GP priors we introduced in the last section. We will start with regression, where we can perform inference in _closed form_. This is a "GPs in a nutshell" section to quickly get up and running with Gaussian processes in practice. We'll start coding all the basic operations from scratch, and then introduce [GPyTorch](https://gpytorch.ai/), which will make working with state-of-the-art Gaussian processes and integration with deep neural networks much more convenient. We will consider these more advanced topics in depth in the next section. In that section, we will also consider settings where approximate inference is required --- classification, point processes, or any non-Gaussian likelihoods. 
@@ -360,6 +354,4 @@ Try seeing if you can find these local optima: initialize with very large length
 
 6. In our GPyTorch example, we plotted the predictive distribution including observation noise, while in our "from scratch" example, we only included epistemic uncertainty. Re-do the GPyTorch example, but this time only plotting epistemic uncertainty, and compare to the from-scratch results. Do the predictive distributions now look the same?  (They should.)
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12117)
-:end_tab:

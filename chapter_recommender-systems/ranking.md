@@ -30,32 +30,27 @@ $$
 where $D \stackrel{\textrm{def}}{=} \{(u, i, j) \mid i \in I^+_u \wedge j \in I \backslash I^+_u \}$ is the training set, with $I^+_u$ denoting the items the user $u$ liked, $I$ denoting all items, and $I \backslash I^+_u$ indicating all other items excluding items the user liked. $\hat{y}_{ui}$ and $\hat{y}_{uj}$ are the predicted scores of the user $u$ to item $i$ and $j$, respectively. The prior $p(\Theta)$ is a normal distribution with zero mean and variance-covariance matrix $\Sigma_\Theta$. Here, we let $\Sigma_\Theta = \lambda_\Theta I$.
 
 ![Illustration of Bayesian Personalized Ranking](../img/rec-ranking.svg)
-We will implement the base class  `mxnet.gluon.loss.Loss` and override the `forward` method to construct the Bayesian personalized ranking loss. We begin by importing the Loss class and the np module.
+We implement each loss as a subclass of `nn.Module` and define its computation in `forward`.
 
-```{.python .input  n=5}
-#@tab mxnet
-from mxnet import gluon, np, npx
-npx.set_np()
+```{.python .input}
+import torch
+from torch import nn
+from torch.nn import functional as F
+from d2l import torch as d2l
 ```
 
-The implementation of BPR loss is as follows.
+To minimize the negative log likelihood, we sum $-\log \sigma(\hat{y}_{ui} - \hat{y}_{uj})$ over the pairs in a minibatch. `F.logsigmoid` computes the log sigmoid directly, avoiding numerical underflow for large negative differences. We handle the prior through weight decay in the optimizer.
 
-```{.python .input  n=2}
-#@tab mxnet
+```{.python .input}
 #@save
-class BPRLoss(gluon.loss.Loss):
-    def __init__(self, weight=None, batch_axis=0, **kwargs):
-        super(BPRLoss, self).__init__(weight=None, batch_axis=0, **kwargs)
-
+class BPRLoss(nn.Module):
     def forward(self, positive, negative):
-        distances = positive - negative
-        loss = - np.sum(np.log(npx.sigmoid(distances)), 0, keepdims=True)
-        return loss
+        return -F.logsigmoid(positive - negative).sum()
 ```
 
 ## Hinge Loss and its Implementation
 
-The Hinge loss for ranking has different form to the [hinge loss](https://mxnet.incubator.apache.org/api/python/gluon/loss.html#mxnet.gluon.loss.HingeLoss) provided within the gluon library that is often used in classifiers such as SVMs.  The loss used for ranking in recommender systems has the following form.
+Unlike the hinge loss used for binary classification in support vector machines, the ranking hinge loss compares two scores for the same user:
 
 $$
  \sum_{(u, i, j \in D)} \max( m - \hat{y}_{ui} + \hat{y}_{uj}, 0)
@@ -63,32 +58,30 @@ $$
 
 where $m$ is the safety margin size. It aims to push negative items away from positive items. Similar to BPR, it aims to optimize for relevant distance between positive and negative samples instead of absolute outputs, making it well suited to recommender systems.
 
-```{.python .input  n=3}
-#@tab mxnet
+```{.python .input}
 #@save
-class HingeLossbRec(gluon.loss.Loss):
-    def __init__(self, weight=None, batch_axis=0, **kwargs):
-        super(HingeLossbRec, self).__init__(weight=None, batch_axis=0,
-                                            **kwargs)
-
+class HingeLossbRec(nn.Module):
     def forward(self, positive, negative, margin=1):
-        distances = positive - negative
-        loss = np.sum(np.maximum(- distances + margin, 0))
-        return loss
+        return F.relu(margin - (positive - negative)).sum()
 ```
 
-These two losses are interchangeable for personalized ranking in recommendation.
+We can use either loss in the same training loop. For example, when the positive score exceeds the negative score by more than the margin, the hinge loss is zero, whereas BPR still rewards a larger gap.
+
+```{.python .input}
+device = d2l.try_gpu()
+positive = torch.tensor([2.0], device=device)
+negative = torch.tensor([0.5], device=device)
+BPRLoss()(positive, negative), HingeLossbRec()(positive, negative)
+```
 
 ## Summary
 
 - There are three types of ranking losses available for the personalized ranking task in recommender systems, namely, pointwise, pairwise and listwise methods.
-- The two pairwise loses, Bayesian personalized ranking loss and hinge loss, can be used interchangeably.
+- The two pairwise losses, Bayesian personalized ranking loss and hinge loss, can be used interchangeably.
 
 ## Exercises
 
 - Are there any variants of BPR and hinge loss available?
 - Can you find any recommendation models that use BPR or hinge loss?
 
-:begin_tab:`mxnet`
 [Discussions](https://discuss.d2l.ai/t/402)
-:end_tab:

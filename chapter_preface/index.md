@@ -39,8 +39,6 @@ Already, these tools exert ever-wider influence on industry and society,
 changing the way movies are made, diseases are diagnosed,
 and playing a growing role in basic sciences---from astrophysics, to climate modeling, to weather prediction, to biomedicine.
 
-
-
 ## About This Book
 
 This book represents our attempt to make deep learning approachable,
@@ -101,7 +99,7 @@ with the clean runnable code
 that one expects of a hands-on tutorial.
 We found plenty of code examples illustrating
 how to use a given deep learning framework
-(e.g., how to do basic numerical computing with matrices in TensorFlow)
+(e.g., how to do basic numerical computing with matrices in PyTorch)
 or for implementing particular techniques
 (e.g., code snippets for LeNet, AlexNet, ResNet, etc.)
 scattered across various blog posts and GitHub repositories.
@@ -342,7 +340,6 @@ The `d2l` package is lightweight and only requires
 the following dependencies:
 
 ```{.python .input}
-#@tab all
 #@save
 import inspect
 import collections
@@ -365,32 +362,12 @@ import hashlib
 d2l = sys.modules[__name__]
 ```
 
-:begin_tab:`mxnet`
-Most of the code in this book is based on Apache MXNet,
-an open-source framework for deep learning
-that is the preferred choice
-of AWS (Amazon Web Services),
-as well as many colleges and companies.
-All of the code in this book has passed tests
-under the newest MXNet version.
-However, due to the rapid development of deep learning,
-some code *in the print edition*
-may not work properly in future versions of MXNet.
-We plan to keep the online version up to date.
-In case you encounter any problems,
-please consult :ref:`chap_installation`
-to update your code and runtime environment.
-Below lists dependencies in our MXNet implementation.
-:end_tab:
 
-:begin_tab:`pytorch`
 Most of the code in this book is based on PyTorch,
 a popular open-source framework
 that has been enthusiastically embraced
 by the deep learning research community.
-All of the code in this book has passed tests
-under the latest stable version of PyTorch.
-However, due to the rapid development of deep learning,
+Due to the rapid development of deep learning,
 some code *in the print edition*
 may not work properly in future versions of PyTorch.
 We plan to keep the online version up to date.
@@ -398,54 +375,8 @@ In case you encounter any problems,
 please consult :ref:`chap_installation`
 to update your code and runtime environment.
 Below lists dependencies in our PyTorch implementation.
-:end_tab:
-
-:begin_tab:`tensorflow`
-Most of the code in this book is based on TensorFlow,
-an open-source framework for deep learning
-that is widely adopted in industry
-and popular among researchers.
-All of the code in this book has passed tests
-under the latest stable version TensorFlow.
-However, due to the rapid development of deep learning,
-some code *in the print edition*
-may not work properly in future versions of TensorFlow.
-We plan to keep the online version up to date.
-In case you encounter any problems,
-please consult :ref:`chap_installation`
-to update your code and runtime environment.
-Below lists dependencies in our TensorFlow implementation.
-:end_tab:
-
-:begin_tab:`jax`
-Most of the code in this book is based on Jax,
-an open-source framework enabling composable function
-transformations such as differentiation of arbitrary
-Python and NumPy functions, as well as JIT compliation,
-vectorization and much more! It is becoming popular in
-the machine learning research space and has an
-easy-to-learn NumPy-like API. Actually, JAX tries
-to achieve 1:1 parity with NumPy, so switching your
-code could be as simple as changing a single import statement!
-However, due to the rapid development of deep learning,
-some code *in the print edition*
-may not work properly in future versions of Jax.
-We plan to keep the online version up to date.
-In case you encounter any problems,
-please consult :ref:`chap_installation`
-to update your code and runtime environment.
-Below lists dependencies in our JAX implementation.
-:end_tab:
 
 ```{.python .input}
-#@tab mxnet
-#@save
-from mxnet import autograd, context, gluon, image, init, np, npx
-from mxnet.gluon import nn, rnn
-```
-
-```{.python .input}
-#@tab pytorch
 #@save
 import numpy as np
 import torch
@@ -455,32 +386,6 @@ from torch.nn import functional as F
 from torchvision import transforms
 from PIL import Image
 from scipy.spatial import distance_matrix
-```
-
-```{.python .input}
-#@tab tensorflow
-#@save
-import numpy as np
-import tensorflow as tf
-```
-
-```{.python .input}
-#@tab jax
-#@save
-from dataclasses import field
-from functools import partial
-import flax
-from flax import linen as nn
-from flax.training import train_state
-import jax
-from jax import numpy as jnp
-from jax import grad, vmap
-import numpy as np
-import optax
-import tensorflow as tf
-import tensorflow_datasets as tfds
-from types import FunctionType
-from typing import Any
 ```
 
 ### Target Audience
@@ -527,17 +432,13 @@ Whenever you have questions on any section of the book,
 you can find a link to the associated discussion page
 at the end of each notebook.
 
-
-
 ## Acknowledgments
 
 We are indebted to the hundreds of contributors for both
 the English and the Chinese drafts.
 They helped improve the content and offered valuable feedback.
-This book was originally implemented with MXNet as the primary framework.
-We thank Anirudh Dagar and Yuan Tang for adapting a majority part of earlier MXNet code into PyTorch and TensorFlow implementations, respectively.
-Since July 2021, we have redesigned and reimplemented this book in PyTorch, MXNet, and TensorFlow, choosing PyTorch as the primary framework.
-We thank Anirudh Dagar for adapting a majority part of more recent PyTorch code into JAX implementations.
+We thank Anirudh Dagar for adapting much of the original code to PyTorch
+and both Anirudh Dagar and Yuan Tang for their work on earlier framework adaptations.
 We thank Gaosheng Wu, Liujun Hu, Ge Zhang, and Jiehang Xie from Baidu for adapting a majority part of more recent PyTorch code into PaddlePaddle implementations in the Chinese draft.
 We thank Shuai Zhang for integrating the LaTeX style from the press into the PDF building.
 
@@ -611,26 +512,11 @@ and the engineering techniques to implement it all.
 This book presents a comprehensive resource,
 including prose, figures, mathematics, and code, all in one place.
 
-
-
 ## Exercises
 
 1. Register an account on the discussion forum of this book [discuss.d2l.ai](https://discuss.d2l.ai/).
 1. Install Python on your computer.
 1. Follow the links at the bottom of the section to the forum, where you will be able to seek out help and discuss the book and find answers to your questions by engaging the authors and broader community.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/18)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/20)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/186)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17963)
-:end_tab:

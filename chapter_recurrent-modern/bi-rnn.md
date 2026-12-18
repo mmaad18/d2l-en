@@ -87,35 +87,9 @@ this design choice is seldom made in practice.
 We now demonstrate a simple implementation of a bidirectional RNN.
 
 ```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select('mxnet', 'pytorch', 'tensorflow', 'jax')
-```
-
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import npx, np
-from mxnet.gluon import rnn
-npx.set_np()
-```
-
-```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from jax import numpy as jnp
 ```
 
 ## Implementation from Scratch
@@ -125,7 +99,6 @@ include two unidirectional `RNNScratch` instances
 with separate learnable parameters.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 class BiRNNScratch(d2l.Module):
     def __init__(self, num_inputs, num_hiddens, sigma=0.01):
         super().__init__()
@@ -135,25 +108,12 @@ class BiRNNScratch(d2l.Module):
         self.num_hiddens *= 2  # The output dimension will be doubled
 ```
 
-```{.python .input}
-%%tab jax
-class BiRNNScratch(d2l.Module):
-    num_inputs: int
-    num_hiddens: int
-    sigma: float = 0.01
-
-    def setup(self):
-        self.f_rnn = d2l.RNNScratch(num_inputs, num_hiddens, sigma)
-        self.b_rnn = d2l.RNNScratch(num_inputs, num_hiddens, sigma)
-        self.num_hiddens *= 2  # The output dimension will be doubled
-```
 
 States of forward and backward RNNs
 are updated separately,
 while outputs of these two RNNs are concatenated.
 
 ```{.python .input}
-%%tab all
 @d2l.add_to_class(BiRNNScratch)
 def forward(self, inputs, Hs=None):
     f_H, b_H = Hs if Hs is not None else (None, None)
@@ -166,29 +126,17 @@ def forward(self, inputs, Hs=None):
 
 ## Concise Implementation
 
-:begin_tab:`pytorch, mxnet, tensorflow`
 Using the high-level APIs,
 we can implement bidirectional RNNs more concisely.
 Here we take a GRU model as an example.
-:end_tab:
 
-:begin_tab:`jax`
-Flax API does not offer RNN layers and hence there is no
-notion of any `bidirectional` argument. One needs to manually
-reverse the inputs as shown in the scratch implementation,
-if a bidirectional layer is needed.
-:end_tab:
 
 ```{.python .input}
-%%tab mxnet, pytorch
 class BiGRU(d2l.RNN):
     def __init__(self, num_inputs, num_hiddens):
         d2l.Module.__init__(self)
         self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.rnn = rnn.GRU(num_hiddens, bidirectional=True)
-        if tab.selected('pytorch'):
-            self.rnn = nn.GRU(num_inputs, num_hiddens, bidirectional=True)
+        self.rnn = nn.GRU(num_inputs, num_hiddens, bidirectional=True)
         self.num_hiddens *= 2
 ```
 
@@ -202,14 +150,5 @@ In bidirectional RNNs, the hidden state for each time step is simultaneously det
 1. Design a bidirectional RNN with multiple hidden layers.
 1. Polysemy is common in natural languages. For example, the word "bank" has different meanings in contexts “i went to the bank to deposit cash” and “i went to the bank to sit down”. How can we design a neural network model such that given a context sequence and a word, a vector representation of the word in the correct context will be returned? What type of neural architectures is preferred for handling polysemy?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/339)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1059)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18019)
-:end_tab:

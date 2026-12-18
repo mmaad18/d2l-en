@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Linear Regression
 :label:`sec_linear_regression`
 
@@ -30,41 +25,13 @@ The variables (age and area)
 upon which the predictions are based
 are called *features* (or *covariates*).
 
-```{.python .input}
-%%tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-import math
-from mxnet import np
-import time
-```
 
 ```{.python .input}
-%%tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import math
 import torch
 import numpy as np
-import time
-```
-
-```{.python .input}
-%%tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import math
-import tensorflow as tf
-import numpy as np
-import time
-```
-
-```{.python .input}
-%%tab jax
-%matplotlib inline
-from d2l import jax as d2l
-from jax import numpy as jnp
-import math
 import time
 ```
 
@@ -271,8 +238,6 @@ when the matrix $\mathbf X^\top \mathbf X$ is invertible,
 i.e., when the columns of the design matrix
 are linearly independent :cite:`Golub.Van-Loan.1996`.
 
-
-
 While simple problems like linear regression
 may admit analytic solutions,
 you should not get used to such good fortune.
@@ -411,8 +376,6 @@ and this overloading of terminology creates unnecessary confusion
 when deep learning practitioners talk to statisticians.
 In the following we will stick to *prediction* whenever possible.
 
-
-
 ## Vectorization for Speed
 
 When training our models, we typically want to process
@@ -430,7 +393,6 @@ In the first method, we loop over the vectors with a Python for-loop.
 In the second, we rely on a single call to `+`.
 
 ```{.python .input}
-%%tab all
 n = 10000
 a = d2l.ones(n)
 b = d2l.ones(n)
@@ -441,7 +403,6 @@ First, [**we add them, one coordinate at a time,
 using a for-loop.**]
 
 ```{.python .input}
-%%tab mxnet, pytorch
 c = d2l.zeros(n)
 t = time.time()
 for i in range(n):
@@ -449,31 +410,9 @@ for i in range(n):
 f'{time.time() - t:.5f} sec'
 ```
 
-```{.python .input}
-%%tab tensorflow
-c = tf.Variable(d2l.zeros(n))
-t = time.time()
-for i in range(n):
-    c[i].assign(a[i] + b[i])
-f'{time.time() - t:.5f} sec'
-```
-
-```{.python .input}
-%%tab jax
-# JAX arrays are immutable, meaning that once created their contents
-# cannot be changed. For updating individual elements, JAX provides
-# an indexed update syntax that returns an updated copy
-c = d2l.zeros(n)
-t = time.time()
-for i in range(n):
-    c = c.at[i].set(a[i] + b[i])
-f'{time.time() - t:.5f} sec'
-```
-
 (**Alternatively, we rely on the reloaded `+` operator to compute the elementwise sum.**)
 
 ```{.python .input}
-%%tab all
 t = time.time()
 d = a + b
 f'{time.time() - t:.5f} sec'
@@ -517,38 +456,17 @@ $$p(x) = \frac{1}{\sqrt{2 \pi \sigma^2}} \exp\left(-\frac{1}{2 \sigma^2} (x - \m
 Below [**we define a function to compute the normal distribution**].
 
 ```{.python .input}
-%%tab all
 def normal(x, mu, sigma):
     p = 1 / math.sqrt(2 * math.pi * sigma**2)
-    if tab.selected('jax'):
-        return p * jnp.exp(-0.5 * (x - mu)**2 / sigma**2)
-    if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-        return p * np.exp(-0.5 * (x - mu)**2 / sigma**2)
+    return p * np.exp(-0.5 * (x - mu)**2 / sigma**2)
 ```
 
 We can now (**visualize the normal distributions**).
 
+
 ```{.python .input}
-%%tab mxnet
 # Use NumPy again for visualization
 x = np.arange(-7, 7, 0.01)
-
-# Mean and standard deviation pairs
-params = [(0, 1), (0, 2), (3, 1)]
-d2l.plot(x.asnumpy(), [normal(x, mu, sigma).asnumpy() for mu, sigma in params], xlabel='x',
-         ylabel='p(x)', figsize=(4.5, 2.5),
-         legend=[f'mean {mu}, std {sigma}' for mu, sigma in params])
-```
-
-```{.python .input}
-
-%%tab pytorch, tensorflow, jax
-if tab.selected('jax'):
-    # Use JAX NumPy for visualization
-    x = jnp.arange(-7, 7, 0.01)
-if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-    # Use NumPy again for visualization
-    x = np.arange(-7, 7, 0.01)
 
 # Mean and standard deviation pairs
 params = [(0, 1), (0, 2), (3, 1)]
@@ -717,8 +635,6 @@ parametric forms, differentiable objectives,
 optimization via minibatch stochastic gradient descent,
 and ultimately, evaluation on previously unseen data.
 
-
-
 ## Exercises
 
 1. Assume that we have some data $x_1, \ldots, x_n \in \mathbb{R}$. Our goal is to find a constant $b$ such that $\sum_i (x_i - b)^2$ is minimized.
@@ -747,14 +663,5 @@ and ultimately, evaluation on previously unseen data.
     1. Design a loss function associated with the Poisson distribution.
     1. Design a loss function for estimating $\log \lambda$ instead.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/40)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/258)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/259)
-:end_tab:

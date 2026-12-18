@@ -37,26 +37,22 @@ An intuitive illustration of the matrix factorization model is shown below:
 
 In the rest of this section, we will explain the implementation of matrix factorization and train the model on the MovieLens dataset.
 
-```{.python .input  n=2}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import autograd, gluon, np, npx
-from mxnet.gluon import nn
-import mxnet as mx
-npx.set_np()
+```{.python .input}
+import torch
+from torch import nn
+from d2l import torch as d2l
 ```
 
 ## Model Implementation
 
-First, we implement the matrix factorization model described above. The user and item latent factors can be created with the `nn.Embedding`. The `input_dim` is the number of items/users and the `output_dim` is the dimension of the latent factors $k$.  We can also use `nn.Embedding` to create the user/item biases by setting the `output_dim` to one. In the `forward` function, user and item ids are used to look up the embeddings.
+We store the user and item latent factors in `nn.Embedding` layers. The first argument, `num_embeddings`, is the number of users or items. The second, `embedding_dim`, is the latent dimension $k$ for the factors and one for the biases. In `forward`, we look up the embeddings by their indices and compute one dot product per user-item pair.
 
-```{.python .input  n=4}
-#@tab mxnet
-class MF(nn.Block):
-    def __init__(self, num_factors, num_users, num_items, **kwargs):
-        super(MF, self).__init__(**kwargs)
-        self.P = nn.Embedding(input_dim=num_users, output_dim=num_factors)
-        self.Q = nn.Embedding(input_dim=num_items, output_dim=num_factors)
+```{.python .input}
+class MF(nn.Module):
+    def __init__(self, num_factors, num_users, num_items):
+        super().__init__()
+        self.P = nn.Embedding(num_users, num_factors)
+        self.Q = nn.Embedding(num_items, num_factors)
         self.user_bias = nn.Embedding(num_users, 1)
         self.item_bias = nn.Embedding(num_items, 1)
 
@@ -65,8 +61,21 @@ class MF(nn.Block):
         Q_i = self.Q(item_id)
         b_u = self.user_bias(user_id)
         b_i = self.item_bias(item_id)
-        outputs = (P_u * Q_i).sum(axis=1) + np.squeeze(b_u) + np.squeeze(b_i)
-        return outputs.flatten()
+        return (P_u * Q_i).sum(-1) + b_u.squeeze(-1) + b_i.squeeze(-1)
+```
+
+For this and the next few models, we initialize weights with small random values and set layer biases to zero.
+
+```{.python .input}
+#@save
+def init_recsys(module):
+    if isinstance(module, (nn.Embedding, nn.Linear, nn.Conv2d)):
+        nn.init.normal_(module.weight, std=0.01)
+        if isinstance(module, nn.Embedding):
+            if module.padding_idx is not None:
+                nn.init.zeros_(module.weight[module.padding_idx])
+        elif module.bias is not None:
+            nn.init.zeros_(module.bias)
 ```
 
 ## Evaluation Measures
@@ -77,91 +86,81 @@ $$
 \textrm{RMSE} = \sqrt{\frac{1}{|\mathcal{T}|}\sum_{(u, i) \in \mathcal{T}}(\mathbf{R}_{ui} -\hat{\mathbf{R}}_{ui})^2}
 $$
 
-where $\mathcal{T}$ is the set consisting of pairs of users and items that you want to evaluate on. $|\mathcal{T}|$ is the size of this set. We can use the RMSE function provided by `mx.metric`.
+where $\mathcal{T}$ is the set of user-item pairs to evaluate. We accumulate the squared errors and the number of ratings across all minibatches before taking the square root. This gives each rating the same weight, even if the last minibatch is smaller.
 
-```{.python .input  n=3}
-#@tab mxnet
+```{.python .input}
+@torch.no_grad()
 def evaluator(net, test_iter, devices):
-    rmse = mx.metric.RMSE()  # Get the RMSE
-    rmse_list = []
-    for idx, (users, items, ratings) in enumerate(test_iter):
-        u = gluon.utils.split_and_load(users, devices, even_split=False)
-        i = gluon.utils.split_and_load(items, devices, even_split=False)
-        r_ui = gluon.utils.split_and_load(ratings, devices, even_split=False)
-        r_hat = [net(u, i) for u, i in zip(u, i)]
-        rmse.update(labels=r_ui, preds=r_hat)
-        rmse_list.append(rmse.get()[1])
-    return float(np.mean(np.array(rmse_list)))
+    net.eval()
+    metric = d2l.Accumulator(2)
+    for users, items, ratings in test_iter:
+        pred = net(users.to(devices[0]), items.to(devices[0]))
+        metric.add((pred - ratings.to(devices[0])).square().sum(),
+                   ratings.numel())
+    return (metric[0] / metric[1]) ** 0.5
 ```
 
 ## Training and Evaluating the Model
 
 
-In the training function, we adopt the $\ell_2$ loss with weight decay. The weight decay mechanism has the same effect as the $\ell_2$ regularization.
+We minimize the mean squared error and use weight decay for $\ell_2$ regularization. We will reuse this loop for AutoRec, where a minibatch is a single tensor that serves as both the input and the reconstruction target. In that case the evaluator also needs the matrix of held-out ratings, `inter_mat`.
 
-```{.python .input  n=4}
-#@tab mxnet
+```{.python .input}
 #@save
 def train_recsys_rating(net, train_iter, test_iter, loss, trainer, num_epochs,
-                        devices=d2l.try_all_gpus(), evaluator=None,
-                        **kwargs):
+                        devices, evaluator, inter_mat=None):
+    if len(devices) > 1:
+        net = nn.DataParallel(net, device_ids=devices)
     timer = d2l.Timer()
-    animator = d2l.Animator(xlabel='epoch', xlim=[1, num_epochs], ylim=[0, 2],
+    animator = d2l.Animator(xlabel='epoch', xlim=[1, num_epochs],
                             legend=['train loss', 'test RMSE'])
     for epoch in range(num_epochs):
-        metric, l = d2l.Accumulator(3), 0.
-        for i, values in enumerate(train_iter):
+        net.train()
+        metric = d2l.Accumulator(2)
+        for batch in train_iter:
             timer.start()
-            input_data = []
-            values = values if isinstance(values, list) else [values]
-            for v in values:
-                input_data.append(gluon.utils.split_and_load(v, devices))
-            train_feat = input_data[:-1] if len(values) > 1 else input_data
-            train_label = input_data[-1]
-            with autograd.record():
-                preds = [net(*t) for t in zip(*train_feat)]
-                ls = [loss(p, s) for p, s in zip(preds, train_label)]
-            [l.backward() for l in ls]
-            l += sum([l.asnumpy() for l in ls]).mean() / len(devices)
-            trainer.step(values[0].shape[0])
-            metric.add(l, values[0].shape[0], values[0].size)
+            if isinstance(batch, torch.Tensor):  # AutoRec
+                target = batch.to(devices[0])
+                features = [target]
+            else:
+                *features, target = [x.to(devices[0]) for x in batch]
+            trainer.zero_grad()
+            l = loss(net(*features), target)
+            l.backward()
+            trainer.step()
+            metric.add(l.item() * len(target), len(target))
             timer.stop()
-        if len(kwargs) > 0:  # It will be used in section AutoRec
-            test_rmse = evaluator(net, test_iter, kwargs['inter_mat'],
-                                  devices)
-        else:
+        if inter_mat is None:
             test_rmse = evaluator(net, test_iter, devices)
-        train_l = l / (i + 1)
+        else:
+            test_rmse = evaluator(net, test_iter, inter_mat, devices)
+        train_l = metric[0] / metric[1]
         animator.add(epoch + 1, (train_l, test_rmse))
-    print(f'train loss {metric[0] / metric[1]:.3f}, '
-          f'test RMSE {test_rmse:.3f}')
-    print(f'{metric[2] * num_epochs / timer.sum():.1f} examples/sec '
-          f'on {str(devices)}')
+    print(f'train loss {train_l:.3f}, test RMSE {test_rmse:.3f}')
+    print(f'{metric[1] * num_epochs / timer.sum():.1f} examples/sec '
+          f'on {devices}')
 ```
 
 Finally, let's put all things together and train the model. Here, we set the latent factor dimension to 30.
 
-```{.python .input  n=5}
-#@tab mxnet
-devices = d2l.try_all_gpus()
+```{.python .input}
+devices = d2l.try_all_gpus() or [d2l.cpu()]
 num_users, num_items, train_iter, test_iter = d2l.split_and_load_ml100k(
-    test_ratio=0.1, batch_size=512)
-net = MF(30, num_users, num_items)
-net.initialize(ctx=devices, force_reinit=True, init=mx.init.Normal(0.01))
-lr, num_epochs, wd, optimizer = 0.002, 20, 1e-5, 'adam'
-loss = gluon.loss.L2Loss()
-trainer = gluon.Trainer(net.collect_params(), optimizer,
-                        {"learning_rate": lr, 'wd': wd})
+    split_mode='random', test_ratio=0.1, batch_size=512)
+net = MF(30, num_users, num_items).apply(init_recsys).to(devices[0])
+lr, num_epochs, wd = 0.002, 20, 1e-5
+loss = nn.MSELoss()
+trainer = torch.optim.Adam(net.parameters(), lr=lr, weight_decay=wd)
 train_recsys_rating(net, train_iter, test_iter, loss, trainer, num_epochs,
                     devices, evaluator)
 ```
 
-Below, we use the trained model to predict the rating that a user (ID 20) might give to an item (ID 30).
+Below, we use the trained model to predict the rating that user 20 might give to item 30, using zero-based indices.
 
-```{.python .input  n=6}
-#@tab mxnet
-scores = net(np.array([20], dtype='int', ctx=devices[0]),
-             np.array([30], dtype='int', ctx=devices[0]))
+```{.python .input}
+with torch.no_grad():
+    scores = net(torch.tensor([20], device=devices[0]),
+                 torch.tensor([30], device=devices[0]))
 scores
 ```
 
@@ -178,6 +177,4 @@ scores
 * Check the predicted rating scores of other users for a specific movie.
 
 
-:begin_tab:`mxnet`
 [Discussions](https://discuss.d2l.ai/t/400)
-:end_tab:

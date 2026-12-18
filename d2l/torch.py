@@ -2811,6 +2811,294 @@ def update_G(Z, net_D, net_G, loss, trainer_G):
 d2l.DATA_HUB['pokemon'] = (d2l.DATA_URL + 'pokemon.zip',
                            'c065c0e2593b8b161a2d7873e42418bf6a21106c')
 
+d2l.DATA_HUB['ml-100k'] = (
+    'https://files.grouplens.org/datasets/movielens/ml-100k.zip',
+    'cd4dcac4241c8a4ad7badc7ca635da8a69dddb83')
+
+def read_data_ml100k():
+    data_dir = d2l.download_extract('ml-100k')
+    names = ['user_id', 'item_id', 'rating', 'timestamp']
+    data = pd.read_csv(os.path.join(data_dir, 'u.data'), sep='\t',
+                       names=names, engine='python')
+    num_users = data.user_id.unique().shape[0]
+    num_items = data.item_id.unique().shape[0]
+    return data, num_users, num_items
+
+def split_data_ml100k(data, num_users, num_items,
+                      split_mode='random', test_ratio=0.1):
+    """Split the dataset in random mode or seq-aware mode."""
+    if split_mode == 'seq-aware':
+        data = data.sort_values(['user_id', 'timestamp'])
+        # Keep the last interaction of each user for testing.
+        train_mask = data.duplicated('user_id', keep='last')
+    else:
+        train_mask = np.random.rand(len(data)) < 1 - test_ratio
+    return data[train_mask], data[~train_mask]
+
+def load_data_ml100k(data, num_users, num_items, feedback='explicit'):
+    users = (data.user_id - 1).tolist()
+    items = (data.item_id - 1).tolist()
+    if feedback == 'explicit':
+        scores = data.rating.tolist()
+        inter = torch.zeros((num_items, num_users))
+        inter[items, users] = torch.tensor(scores, dtype=torch.float32)
+    else:
+        scores, inter = [1] * len(data), {}
+        for user, item in zip(users, items):
+            inter.setdefault(user, []).append(item)
+    return users, items, scores, inter
+
+def split_and_load_ml100k(split_mode='seq-aware', feedback='explicit',
+                          test_ratio=0.1, batch_size=256):
+    data, num_users, num_items = read_data_ml100k()
+    train_data, test_data = split_data_ml100k(
+        data, num_users, num_items, split_mode, test_ratio)
+
+    def data_iter(frame, is_train):
+        users, items, scores, _ = load_data_ml100k(
+            frame, num_users, num_items, feedback)
+        tensors = (torch.tensor(users, dtype=torch.long),
+                   torch.tensor(items, dtype=torch.long),
+                   torch.tensor(scores, dtype=torch.float32))
+        return d2l.load_array(tensors, batch_size, is_train)
+
+    train_iter = data_iter(train_data, True)
+    test_iter = data_iter(test_data, False)
+    return num_users, num_items, train_iter, test_iter
+
+def init_recsys(module):
+    if isinstance(module, (nn.Embedding, nn.Linear, nn.Conv2d)):
+        nn.init.normal_(module.weight, std=0.01)
+        if isinstance(module, nn.Embedding):
+            if module.padding_idx is not None:
+                nn.init.zeros_(module.weight[module.padding_idx])
+        elif module.bias is not None:
+            nn.init.zeros_(module.bias)
+
+def train_recsys_rating(net, train_iter, test_iter, loss, trainer, num_epochs,
+                        devices, evaluator, inter_mat=None):
+    if len(devices) > 1:
+        net = nn.DataParallel(net, device_ids=devices)
+    timer = d2l.Timer()
+    animator = d2l.Animator(xlabel='epoch', xlim=[1, num_epochs],
+                            legend=['train loss', 'test RMSE'])
+    for epoch in range(num_epochs):
+        net.train()
+        metric = d2l.Accumulator(2)
+        for batch in train_iter:
+            timer.start()
+            if isinstance(batch, torch.Tensor):  # AutoRec
+                target = batch.to(devices[0])
+                features = [target]
+            else:
+                *features, target = [x.to(devices[0]) for x in batch]
+            trainer.zero_grad()
+            l = loss(net(*features), target)
+            l.backward()
+            trainer.step()
+            metric.add(l.item() * len(target), len(target))
+            timer.stop()
+        if inter_mat is None:
+            test_rmse = evaluator(net, test_iter, devices)
+        else:
+            test_rmse = evaluator(net, test_iter, inter_mat, devices)
+        train_l = metric[0] / metric[1]
+        animator.add(epoch + 1, (train_l, test_rmse))
+    print(f'train loss {train_l:.3f}, test RMSE {test_rmse:.3f}')
+    print(f'{metric[1] * num_epochs / timer.sum():.1f} examples/sec '
+          f'on {devices}')
+
+class BPRLoss(nn.Module):
+    def forward(self, positive, negative):
+        return -F.logsigmoid(positive - negative).sum()
+
+class HingeLossbRec(nn.Module):
+    def forward(self, positive, negative, margin=1):
+        return F.relu(margin - (positive - negative)).sum()
+
+class PRDataset(torch.utils.data.Dataset):
+    def __init__(self, users, items, candidates, num_items):
+        self.users = users
+        self.items = items
+        all_items = set(range(num_items))
+        self.negatives = {u: list(all_items.difference(seen))
+                          for u, seen in candidates.items()}
+
+    def __len__(self):
+        return len(self.users)
+
+    def __getitem__(self, idx):
+        user = int(self.users[idx])
+        return user, self.items[idx], random.choice(self.negatives[user])
+
+def hit_and_auc(rankedlist, test_matrix, k):
+    """Compute Hit@k and AUC for one held-out item."""
+    num_neg = len(rankedlist) - 1
+    for rank, item in enumerate(rankedlist):
+        if item in test_matrix:
+            auc = (num_neg - rank) / num_neg if num_neg else 0.0
+            return int(rank < k), auc
+    return 0, 0.0
+
+def evaluate_ranking(net, test_input, seq, candidates, num_users, num_items,
+                     devices):
+    net.eval()
+    metric = d2l.Accumulator(2)
+    items = torch.arange(num_items, device=devices[0])
+    if seq is not None:
+        seq = seq.to(devices[0])
+    with torch.no_grad():
+        for users in torch.arange(num_users, device=devices[0]).split(64):
+            item_ids = items.expand(len(users), -1)
+            if seq is None:
+                user_ids = users.repeat_interleave(num_items)
+                scores = net(user_ids, item_ids.flatten()).reshape_as(item_ids)
+            else:
+                scores = net(users, seq[users], item_ids)
+            rankings = scores.argsort(dim=1, descending=True)
+            for u, ranking in zip(users.tolist(), rankings.tolist()):
+                seen = set(candidates.get(u, []))
+                ranked = [item for item in ranking if item not in seen]
+                metric.add(*hit_and_auc(ranked, test_input[u], 50))
+    return metric[0] / num_users, metric[1] / num_users
+
+def train_ranking(net, train_iter, test_iter, loss, trainer, test_seq_iter,
+                  num_users, num_items, num_epochs, devices, evaluator,
+                  candidates, eval_step=1):
+    if len(devices) > 1:
+        net = nn.DataParallel(net, device_ids=devices)
+    timer = d2l.Timer()
+    animator = d2l.Animator(xlabel='epoch', xlim=[1, num_epochs], ylim=[0, 1],
+                            legend=['test hit rate', 'test AUC'])
+    for epoch in range(num_epochs):
+        net.train()
+        metric = d2l.Accumulator(2)
+        for batch in train_iter:
+            timer.start()
+            *features, pos, neg = [x.to(devices[0]) for x in batch]
+            trainer.zero_grad()
+            l = loss(net(*features, pos), net(*features, neg))
+            (l / len(pos)).backward()
+            trainer.step()
+            metric.add(l.item(), len(pos))
+            timer.stop()
+        if (epoch + 1) % eval_step == 0 or epoch + 1 == num_epochs:
+            hit_rate, auc = evaluator(net, test_iter, test_seq_iter,
+                                      candidates, num_users, num_items,
+                                      devices)
+            animator.add(epoch + 1, (hit_rate, auc))
+    print(f'train loss {metric[0] / metric[1]:.3f}, '
+          f'test hit rate {hit_rate:.3f}, test AUC {auc:.3f}')
+    print(f'{metric[1] * num_epochs / timer.sum():.1f} examples/sec '
+          f'on {devices}')
+
+d2l.DATA_HUB['ctr'] = (d2l.DATA_URL + 'ctr.zip',
+                       'e18327c48c8e8e5c23da714dd614e390d369843f')
+
+class CTRDataset(torch.utils.data.Dataset):
+    def __init__(self, data_path, feat_mapper=None, defaults=None,
+                 min_threshold=4, num_feat=34):
+        rows, labels = [], []
+        with open(data_path) as f:
+            for line in f:
+                values = line.rstrip('\n').split('\t')
+                if len(values) != num_feat + 1:
+                    continue
+                labels.append(float(values[0]))
+                rows.append(values[1:])
+
+        fields = range(1, num_feat + 1)
+        if feat_mapper is None:
+            feat_mapper = {}
+            for i in fields:
+                counts = collections.Counter(row[i - 1] for row in rows)
+                kept = [v for v, n in counts.items() if n >= min_threshold]
+                feat_mapper[i] = {v: j for j, v in enumerate(kept)}
+        if defaults is None:
+            defaults = {i: len(feat_mapper[i]) for i in fields}
+        self.feat_mapper, self.defaults = feat_mapper, defaults
+        self.field_dims = torch.tensor([len(feat_mapper[i]) + 1
+                                        for i in fields])
+        self.offsets = self.field_dims.cumsum(0) - self.field_dims
+        indices = [[feat_mapper[i].get(v, defaults[i])
+                    for i, v in enumerate(row, 1)] for row in rows]
+        indices = torch.tensor(indices, dtype=torch.long).reshape(-1, num_feat)
+        self.features = indices + self.offsets
+        self.labels = torch.tensor(labels, dtype=torch.float32).unsqueeze(1)
+
+    def __len__(self):
+        return len(self.labels)
+
+    def __getitem__(self, idx):
+        return self.features[idx], self.labels[idx]
+
+class FM(nn.Module):
+    def __init__(self, field_dims, num_factors):
+        super().__init__()
+        num_inputs = int(sum(field_dims))
+        self.embedding = nn.Embedding(num_inputs, num_factors)
+        self.fc = nn.Embedding(num_inputs, 1)
+        self.bias = nn.Parameter(torch.zeros(1))
+        nn.init.xavier_uniform_(self.embedding.weight)
+        nn.init.xavier_uniform_(self.fc.weight)
+
+    def fm_score(self, x, embeddings):
+        linear = self.bias + self.fc(x).sum(dim=1)
+        square_of_sum = embeddings.sum(dim=1).square()
+        sum_of_square = embeddings.square().sum(dim=1)
+        interactions = (square_of_sum - sum_of_square).sum(dim=1, keepdim=True)
+        return linear + 0.5 * interactions
+
+    def forward(self, x):
+        return torch.sigmoid(self.fm_score(x, self.embedding(x)))
+
+def load_data_ctr(batch_size):
+    data_dir = d2l.download_extract('ctr')
+    train_data = d2l.CTRDataset(os.path.join(data_dir, 'train.csv'))
+    test_data = d2l.CTRDataset(os.path.join(data_dir, 'test.csv'),
+                               feat_mapper=train_data.feat_mapper,
+                               defaults=train_data.defaults)
+    train_iter = torch.utils.data.DataLoader(train_data, batch_size,
+                                             shuffle=True)
+    test_iter = torch.utils.data.DataLoader(test_data, batch_size)
+    return train_data.field_dims, train_iter, test_iter
+
+def train_ctr(net, train_iter, test_iter, lr, num_epochs, devices):
+    net.to(devices[0])
+    if len(devices) > 1:
+        net = nn.DataParallel(net, device_ids=devices)
+    trainer = torch.optim.Adam(net.parameters(), lr=lr)
+    loss = nn.BCELoss()
+    timer = d2l.Timer()
+    animator = d2l.Animator(xlabel='epoch', xlim=[1, num_epochs],
+                            legend=['train loss', 'train acc', 'test acc'])
+    for epoch in range(num_epochs):
+        net.train()
+        metric = d2l.Accumulator(3)
+        for X, y in train_iter:
+            timer.start()
+            X, y = X.to(devices[0]), y.to(devices[0])
+            trainer.zero_grad()
+            pred = net(X)
+            l = loss(pred, y)
+            l.backward()
+            trainer.step()
+            metric.add(l.item() * len(y), d2l.accuracy(pred >= 0.5, y), len(y))
+            timer.stop()
+        net.eval()
+        correct = 0
+        with torch.no_grad():
+            for X, y in test_iter:
+                pred = net(X.to(devices[0]))
+                correct += d2l.accuracy(pred >= 0.5, y.to(devices[0]))
+        train_l, train_acc = metric[0] / metric[2], metric[1] / metric[2]
+        test_acc = correct / len(test_iter.dataset)
+        animator.add(epoch + 1, (train_l, train_acc, test_acc))
+    print(f'loss {train_l:.3f}, train acc {train_acc:.3f}, '
+          f'test acc {test_acc:.3f}')
+    print(f'{metric[2] * num_epochs / timer.sum():.1f} examples/sec '
+          f'on {devices}')
+
 def frozen_lake(seed):
     """Defined in :numref:`sec_utils`"""
     # See https://www.gymlibrary.dev/environments/toy_text/frozen_lake/ to learn more about this env

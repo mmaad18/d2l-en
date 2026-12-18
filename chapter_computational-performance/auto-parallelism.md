@@ -2,7 +2,7 @@
 :label:`sec_auto_para`
 
 
-Deep learning frameworks (e.g., MXNet and PyTorch) automatically construct computational graphs at the backend. Using a
+PyTorch automatically constructs computational graphs at the backend. Using a
 computational graph, the system is aware of all the dependencies,
 and can selectively execute multiple non-interdependent tasks in parallel to
 improve speed. For instance, :numref:`fig_asyncgraph` in :numref:`sec_async` initializes two variables independently. Consequently the system can choose to execute them in parallel.
@@ -12,15 +12,8 @@ Typically, a single operator will use all the computational resources on all CPU
 
 Note that we need at least two GPUs to run the experiments in this section.
 
-```{.python .input}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-npx.set_np()
-```
 
 ```{.python .input}
-#@tab pytorch
 from d2l import torch as d2l
 import torch
 ```
@@ -29,18 +22,8 @@ import torch
 
 Let's start by defining a reference workload to test: the `run` function below performs 10 matrix-matrix multiplications on the device of our choice using data allocated into two variables: `x_gpu1` and `x_gpu2`.
 
-```{.python .input}
-#@tab mxnet
-devices = d2l.try_all_gpus()
-def run(x):
-    return [x.dot(x) for _ in range(50)]
-
-x_gpu1 = np.random.uniform(size=(4000, 4000), ctx=devices[0])
-x_gpu2 = np.random.uniform(size=(4000, 4000), ctx=devices[1])
-```
 
 ```{.python .input}
-#@tab pytorch
 devices = d2l.try_all_gpus()
 def run(x):
     return [x.mm(x) for _ in range(50)]
@@ -49,31 +32,11 @@ x_gpu1 = torch.rand(size=(4000, 4000), device=devices[0])
 x_gpu2 = torch.rand(size=(4000, 4000), device=devices[1])
 ```
 
-:begin_tab:`mxnet`
-Now we apply the function to the data. To ensure that caching does not play a role in the results we warm up the devices by performing a single pass on either of them prior to measuring.
-:end_tab:
 
-:begin_tab:`pytorch`
 Now we apply the function to the data. To ensure that caching does not play a role in the results we warm up the devices by performing a single pass on either of them prior to measuring. `torch.cuda.synchronize()` waits for all kernels in all streams on a CUDA device to complete. It takes in a `device` argument, the device for which we need to synchronize. It uses the current device, given by `current_device()`, if the device argument is `None` (default).
-:end_tab:
+
 
 ```{.python .input}
-#@tab mxnet
-run(x_gpu1)  # Warm-up both devices
-run(x_gpu2)
-npx.waitall()
-
-with d2l.Benchmark('GPU1 time'):
-    run(x_gpu1)
-    npx.waitall()
-
-with d2l.Benchmark('GPU2 time'):
-    run(x_gpu2)
-    npx.waitall()
-```
-
-```{.python .input}
-#@tab pytorch
 run(x_gpu1)
 run(x_gpu2)  # Warm-up all devices
 torch.cuda.synchronize(devices[0])
@@ -88,24 +51,11 @@ with d2l.Benchmark('GPU2 time'):
     torch.cuda.synchronize(devices[1])
 ```
 
-:begin_tab:`mxnet`
-If we remove the `waitall` statement between both tasks the system is free to parallelize computation on both devices automatically.
-:end_tab:
 
-:begin_tab:`pytorch`
 If we remove the `synchronize` statement between both tasks the system is free to parallelize computation on both devices automatically.
-:end_tab:
+
 
 ```{.python .input}
-#@tab mxnet
-with d2l.Benchmark('GPU1 & GPU2'):
-    run(x_gpu1)
-    run(x_gpu2)
-    npx.waitall()
-```
-
-```{.python .input}
-#@tab pytorch
 with d2l.Benchmark('GPU1 & GPU2'):
     run(x_gpu1)
     run(x_gpu2)
@@ -114,30 +64,14 @@ with d2l.Benchmark('GPU1 & GPU2'):
 
 In the above case the total execution time is less than the sum of its parts, since the deep learning framework automatically schedules computation on both GPU devices without the need for sophisticated code on behalf of the user.
 
-
-
 ## Parallel Computation and Communication
 
 In many cases we need to move data between different devices, say between the CPU and GPU, or between different GPUs.
 For instance,
 this occurs when we want to perform distributed optimization where we need to aggregate the gradients over multiple accelerator cards. Let's simulate this by computing on the GPU and then copying the results back to the CPU.
 
-```{.python .input}
-#@tab mxnet
-def copy_to_cpu(x):
-    return [y.copyto(npx.cpu()) for y in x]
-
-with d2l.Benchmark('Run on GPU1'):
-    y = run(x_gpu1)
-    npx.waitall()
-
-with d2l.Benchmark('Copy to CPU'):
-    y_cpu = copy_to_cpu(y)
-    npx.waitall()
-```
 
 ```{.python .input}
-#@tab pytorch
 def copy_to_cpu(x, non_blocking=False):
     return [y.to('cpu', non_blocking=non_blocking) for y in x]
 
@@ -150,24 +84,11 @@ with d2l.Benchmark('Copy to CPU'):
     torch.cuda.synchronize()
 ```
 
-:begin_tab:`mxnet`
-This is somewhat inefficient. Note that we could already start copying parts of `y` to the CPU while the remainder of the list is still being computed. This situation occurs, e.g., when we compute the gradient on a minibatch. The gradients of some of the parameters will be available earlier than that of others. Hence it works to our advantage to start using PCI-Express bus bandwidth while the GPU is still running. Removing `waitall` between both parts allows us to simulate this scenario.
-:end_tab:
 
-:begin_tab:`pytorch`
 This is somewhat inefficient. Note that we could already start copying parts of `y` to the CPU while the remainder of the list is still being computed. This situation occurs, e.g., when we compute the (backprop) gradient on a minibatch. The gradients of some of the parameters will be available earlier than that of others. Hence it works to our advantage to start using PCI-Express bus bandwidth while the GPU is still running. In PyTorch, several functions such as `to()` and `copy_()` admit an explicit `non_blocking` argument, which lets the caller bypass synchronization when it is unnecessary. Setting `non_blocking=True` allows us to simulate this scenario.
-:end_tab:
+
 
 ```{.python .input}
-#@tab mxnet
-with d2l.Benchmark('Run on GPU1 and copy to CPU'):
-    y = run(x_gpu1)
-    y_cpu = copy_to_cpu(y)
-    npx.waitall()
-```
-
-```{.python .input}
-#@tab pytorch
 with d2l.Benchmark('Run on GPU1 and copy to CPU'):
     y = run(x_gpu1)
     y_cpu = copy_to_cpu(y, True)
@@ -197,10 +118,5 @@ We conclude with an illustration of the computational graph and its dependencies
 1. Use a debugger such as NVIDIA's [Nsight](https://developer.nvidia.com/nsight-compute-2019_5) to verify that your code is efficient.
 1. Designing computation tasks that include more complex data dependencies, and run experiments to see if you can obtain the correct results while improving performance.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/362)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1681)
-:end_tab:

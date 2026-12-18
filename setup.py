@@ -2,6 +2,8 @@ from setuptools import setup, find_packages
 import d2l
 
 requirements = [
+    'torch',
+    'torchvision',
     'jupyter==1.0.0',
     'numpy==1.23.5',
     'matplotlib==3.7.2',

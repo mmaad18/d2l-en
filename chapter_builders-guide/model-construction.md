@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Layers and Modules
 :label:`sec_model_construction`
 
@@ -94,32 +89,11 @@ when defining our own module,
 we only need to worry about parameters
 and the forward propagation method.
 
-```{.python .input}
-%%tab mxnet
-from mxnet import np, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 import torch
 from torch import nn
 from torch.nn import functional as F
-```
-
-```{.python .input}
-%%tab tensorflow
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from typing import List
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
 ```
 
 [**To begin, we revisit the code
@@ -131,71 +105,14 @@ with 256 units and ReLU activation,
 followed by a fully connected output layer
 with ten units (no activation function).
 
-```{.python .input}
-%%tab mxnet
-net = nn.Sequential()
-net.add(nn.Dense(256, activation='relu'))
-net.add(nn.Dense(10))
-net.initialize()
-
-X = np.random.uniform(size=(2, 20))
-net(X).shape
-```
 
 ```{.python .input}
-%%tab pytorch
 net = nn.Sequential(nn.LazyLinear(256), nn.ReLU(), nn.LazyLinear(10))
 
 X = torch.rand(2, 20)
 net(X).shape
 ```
 
-```{.python .input}
-%%tab tensorflow
-net = tf.keras.models.Sequential([
-    tf.keras.layers.Dense(256, activation=tf.nn.relu),
-    tf.keras.layers.Dense(10),
-])
-
-X = tf.random.uniform((2, 20))
-net(X).shape
-```
-
-```{.python .input}
-%%tab jax
-net = nn.Sequential([nn.Dense(256), nn.relu, nn.Dense(10)])
-
-# get_key is a d2l saved function returning jax.random.PRNGKey(random_seed)
-X = jax.random.uniform(d2l.get_key(), (2, 20))
-params = net.init(d2l.get_key(), X)
-net.apply(params, X).shape
-```
-
-:begin_tab:`mxnet`
-In this example, we constructed
-our model by instantiating an `nn.Sequential`,
-assigning the returned object to the `net` variable.
-Next, we repeatedly call its `add` method,
-appending layers in the order
-that they should be executed.
-In short, `nn.Sequential` defines a special kind of `Block`,
-the class that presents a *module* in Gluon.
-It maintains an ordered list of constituent `Block`s.
-The `add` method simply facilitates
-the addition of each successive `Block` to the list.
-Note that each layer is an instance of the `Dense` class
-which is itself a subclass of `Block`.
-The forward propagation (`forward`) method is also remarkably simple:
-it chains each `Block` in the list together,
-passing the output of each as input to the next.
-Note that until now, we have been invoking our models
-via the construction `net(X)` to obtain their outputs.
-This is actually just shorthand for `net.forward(X)`,
-a slick Python trick achieved via
-the `Block` class's `__call__` method.
-:end_tab:
-
-:begin_tab:`pytorch`
 In this example, we constructed
 our model by instantiating an `nn.Sequential`, with layers in the order
 that they should be executed passed as arguments.
@@ -210,26 +127,7 @@ passing the output of each as input to the next.
 Note that until now, we have been invoking our models
 via the construction `net(X)` to obtain their outputs.
 This is actually just shorthand for `net.__call__(X)`.
-:end_tab:
 
-:begin_tab:`tensorflow`
-In this example, we constructed
-our model by instantiating an `keras.models.Sequential`, with layers in the order
-that they should be executed passed as arguments.
-In short, `Sequential` defines a special kind of `keras.Model`,
-the class that presents a module in Keras.
-It maintains an ordered list of constituent `Model`s.
-Note that each of the two fully connected layers is an instance of the `Dense` class
-which is itself a subclass of `Model`.
-The forward propagation (`call`) method is also remarkably simple:
-it chains each module in the list together,
-passing the output of each as input to the next.
-Note that until now, we have been invoking our models
-via the construction `net(X)` to obtain their outputs.
-This is actually just shorthand for `net.call(X)`,
-a slick Python trick achieved via
-the module class's `__call__` method.
-:end_tab:
 
 ## [**A Custom Module**]
 
@@ -258,24 +156,8 @@ Note that the `MLP` class below inherits the class that represents a module.
 We will heavily rely on the parent class's methods,
 supplying only our own constructor (the `__init__` method in Python) and the forward propagation method.
 
-```{.python .input}
-%%tab mxnet
-class MLP(nn.Block):
-    def __init__(self):
-        # Call the constructor of the MLP parent class nn.Block to perform
-        # the necessary initialization
-        super().__init__()
-        self.hidden = nn.Dense(256, activation='relu')
-        self.out = nn.Dense(10)
-
-    # Define the forward propagation of the model, that is, how to return the
-    # required model output based on the input X
-    def forward(self, X):
-        return self.out(self.hidden(X))
-```
 
 ```{.python .input}
-%%tab pytorch
 class MLP(nn.Module):
     def __init__(self):
         # Call the constructor of the parent class nn.Module to perform
@@ -288,36 +170,6 @@ class MLP(nn.Module):
     # required model output based on the input X
     def forward(self, X):
         return self.out(F.relu(self.hidden(X)))
-```
-
-```{.python .input}
-%%tab tensorflow
-class MLP(tf.keras.Model):
-    def __init__(self):
-        # Call the constructor of the parent class tf.keras.Model to perform
-        # the necessary initialization
-        super().__init__()
-        self.hidden = tf.keras.layers.Dense(units=256, activation=tf.nn.relu)
-        self.out = tf.keras.layers.Dense(units=10)
-
-    # Define the forward propagation of the model, that is, how to return the
-    # required model output based on the input X
-    def call(self, X):
-        return self.out(self.hidden((X)))
-```
-
-```{.python .input}
-%%tab jax
-class MLP(nn.Module):
-    def setup(self):
-        # Define the layers
-        self.hidden = nn.Dense(256)
-        self.out = nn.Dense(10)
-
-    # Define the forward propagation of the model, that is, how to return the
-    # required model output based on the input X
-    def __call__(self, X):
-        return self.out(nn.relu(self.hidden(X)))
 ```
 
 Let's first focus on the forward propagation method.
@@ -352,19 +204,10 @@ The system will generate these methods automatically.
 Let's try this out.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 net = MLP()
-if tab.selected('mxnet'):
-    net.initialize()
 net(X).shape
 ```
 
-```{.python .input}
-%%tab jax
-net = MLP()
-params = net.init(d2l.get_key(), X)
-net.apply(params, X).shape
-```
 
 A key virtue of the module abstraction is its versatility.
 We can subclass a module to create layers
@@ -393,27 +236,8 @@ we just need to define two key methods:
 The following `MySequential` class delivers the same
 functionality of the default `Sequential` class.
 
-```{.python .input}
-%%tab mxnet
-class MySequential(nn.Block):
-    def add(self, block):
-        # Here, block is an instance of a Block subclass, and we assume that
-        # it has a unique name. We save it in the member variable _children of
-        # the Block class, and its type is OrderedDict. When the MySequential
-        # instance calls the initialize method, the system automatically
-        # initializes all members of _children
-        self._children[block.name] = block
-
-    def forward(self, X):
-        # OrderedDict guarantees that members will be traversed in the order
-        # they were added
-        for block in self._children.values():
-            X = block(X)
-        return X
-```
 
 ```{.python .input}
-%%tab pytorch
 class MySequential(nn.Module):
     def __init__(self, *args):
         super().__init__()
@@ -426,50 +250,10 @@ class MySequential(nn.Module):
         return X
 ```
 
-```{.python .input}
-%%tab tensorflow
-class MySequential(tf.keras.Model):
-    def __init__(self, *args):
-        super().__init__()
-        self.modules = args
-
-    def call(self, X):
-        for module in self.modules:
-            X = module(X)
-        return X
-```
-
-```{.python .input}
-%%tab jax
-class MySequential(nn.Module):
-    modules: List
-
-    def __call__(self, X):
-        for module in self.modules:
-            X = module(X)
-        return X
-```
-
-:begin_tab:`mxnet`
-The `add` method adds a single block
-to the ordered dictionary `_children`.
-You might wonder why every Gluon `Block`
-possesses a `_children` attribute
-and why we used it rather than just
-define a Python list ourselves.
-In short the chief advantage of `_children`
-is that during our block's parameter initialization,
-Gluon knows to look inside the `_children`
-dictionary to find sub-blocks whose
-parameters also need to be initialized.
-:end_tab:
-
-:begin_tab:`pytorch`
 In the `__init__` method, we add every module
 by calling the `add_modules` method. These modules can be accessed by the `children` method at a later date.
 In this way the system knows the added modules,
 and it will properly initialize each module's parameters.
-:end_tab:
 
 When our `MySequential`'s forward propagation method is invoked,
 each added module is executed
@@ -477,34 +261,10 @@ in the order in which they were added.
 We can now reimplement an MLP
 using our `MySequential` class.
 
-```{.python .input}
-%%tab mxnet
-net = MySequential()
-net.add(nn.Dense(256, activation='relu'))
-net.add(nn.Dense(10))
-net.initialize()
-net(X).shape
-```
 
 ```{.python .input}
-%%tab pytorch
 net = MySequential(nn.LazyLinear(256), nn.ReLU(), nn.LazyLinear(10))
 net(X).shape
-```
-
-```{.python .input}
-%%tab tensorflow
-net = MySequential(
-    tf.keras.layers.Dense(units=256, activation=tf.nn.relu),
-    tf.keras.layers.Dense(10))
-net(X).shape
-```
-
-```{.python .input}
-%%tab jax
-net = MySequential([nn.Dense(256), nn.relu, nn.Dense(10)])
-params = net.init(d2l.get_key(), X)
-net.apply(params, X).shape
 ```
 
 Note that this use of `MySequential`
@@ -544,33 +304,8 @@ and $c$ is some specified constant
 that is not updated during optimization.
 So we implement a `FixedHiddenMLP` class as follows.
 
-```{.python .input}
-%%tab mxnet
-class FixedHiddenMLP(nn.Block):
-    def __init__(self):
-        super().__init__()
-        # Random weight parameters created with the get_constant method
-        # are not updated during training (i.e., constant parameters)
-        self.rand_weight = self.params.get_constant(
-            'rand_weight', np.random.uniform(size=(20, 20)))
-        self.dense = nn.Dense(20, activation='relu')
-
-    def forward(self, X):
-        X = self.dense(X)
-        # Use the created constant parameters, as well as the relu and dot
-        # functions
-        X = npx.relu(np.dot(X, self.rand_weight.data()) + 1)
-        # Reuse the fully connected layer. This is equivalent to sharing
-        # parameters with two fully connected layers
-        X = self.dense(X)
-        # Control flow
-        while np.abs(X).sum() > 1:
-            X /= 2
-        return X.sum()
-```
 
 ```{.python .input}
-%%tab pytorch
 class FixedHiddenMLP(nn.Module):
     def __init__(self):
         super().__init__()
@@ -587,53 +322,6 @@ class FixedHiddenMLP(nn.Module):
         X = self.linear(X)
         # Control flow
         while X.abs().sum() > 1:
-            X /= 2
-        return X.sum()
-```
-
-```{.python .input}
-%%tab tensorflow
-class FixedHiddenMLP(tf.keras.Model):
-    def __init__(self):
-        super().__init__()
-        self.flatten = tf.keras.layers.Flatten()
-        # Random weight parameters created with tf.constant are not updated
-        # during training (i.e., constant parameters)
-        self.rand_weight = tf.constant(tf.random.uniform((20, 20)))
-        self.dense = tf.keras.layers.Dense(20, activation=tf.nn.relu)
-
-    def call(self, inputs):
-        X = self.flatten(inputs)
-        # Use the created constant parameters, as well as the relu and
-        # matmul functions
-        X = tf.nn.relu(tf.matmul(X, self.rand_weight) + 1)
-        # Reuse the fully connected layer. This is equivalent to sharing
-        # parameters with two fully connected layers
-        X = self.dense(X)
-        # Control flow
-        while tf.reduce_sum(tf.math.abs(X)) > 1:
-            X /= 2
-        return tf.reduce_sum(X)
-```
-
-```{.python .input}
-%%tab jax
-class FixedHiddenMLP(nn.Module):
-    # Random weight parameters that will not compute gradients and
-    # therefore keep constant during training
-    rand_weight: jnp.array = jax.random.uniform(d2l.get_key(), (20, 20))
-
-    def setup(self):
-        self.dense = nn.Dense(20)
-
-    def __call__(self, X):
-        X = self.dense(X)
-        X = nn.relu(X @ self.rand_weight + 1)
-        # Reuse the fully connected layer. This is equivalent to sharing
-        # parameters with two fully connected layers
-        X = self.dense(X)
-        # Control flow
-        while jnp.abs(X).sum() > 1:
             X /= 2
         return X.sum()
 ```
@@ -663,46 +351,18 @@ arbitrary code into the flow of your
 neural network computations.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 net = FixedHiddenMLP()
-if tab.selected('mxnet'):
-    net.initialize()
 net(X)
 ```
 
-```{.python .input}
-%%tab jax
-net = FixedHiddenMLP()
-params = net.init(d2l.get_key(), X)
-net.apply(params, X)
-```
 
 We can [**mix and match various
 ways of assembling modules together.**]
 In the following example, we nest modules
 in some creative ways.
 
-```{.python .input}
-%%tab mxnet
-class NestMLP(nn.Block):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.net = nn.Sequential()
-        self.net.add(nn.Dense(64, activation='relu'),
-                     nn.Dense(32, activation='relu'))
-        self.dense = nn.Dense(16, activation='relu')
-
-    def forward(self, X):
-        return self.dense(self.net(X))
-
-chimera = nn.Sequential()
-chimera.add(NestMLP(), nn.Dense(20), FixedHiddenMLP())
-chimera.initialize()
-chimera(X)
-```
 
 ```{.python .input}
-%%tab pytorch
 class NestMLP(nn.Module):
     def __init__(self):
         super().__init__()
@@ -715,43 +375,6 @@ class NestMLP(nn.Module):
 
 chimera = nn.Sequential(NestMLP(), nn.LazyLinear(20), FixedHiddenMLP())
 chimera(X)
-```
-
-```{.python .input}
-%%tab tensorflow
-class NestMLP(tf.keras.Model):
-    def __init__(self):
-        super().__init__()
-        self.net = tf.keras.Sequential()
-        self.net.add(tf.keras.layers.Dense(64, activation=tf.nn.relu))
-        self.net.add(tf.keras.layers.Dense(32, activation=tf.nn.relu))
-        self.dense = tf.keras.layers.Dense(16, activation=tf.nn.relu)
-
-    def call(self, inputs):
-        return self.dense(self.net(inputs))
-
-chimera = tf.keras.Sequential()
-chimera.add(NestMLP())
-chimera.add(tf.keras.layers.Dense(20))
-chimera.add(FixedHiddenMLP())
-chimera(X)
-```
-
-```{.python .input}
-%%tab jax
-class NestMLP(nn.Module):
-    def setup(self):
-        self.net = nn.Sequential([nn.Dense(64), nn.relu,
-                                  nn.Dense(32), nn.relu])
-        self.dense = nn.Dense(16)
-
-    def __call__(self, X):
-        return self.dense(self.net(X))
-
-
-chimera = nn.Sequential([NestMLP(), nn.Dense(20), FixedHiddenMLP()])
-params = chimera.init(d2l.get_key(), X)
-chimera.apply(params, X)
 ```
 
 ## Summary
@@ -771,18 +394,5 @@ Sequential concatenations of layers and modules are handled by the `Sequential` 
 1. Implement a module that takes two modules as an argument, say `net1` and `net2` and returns the concatenated output of both networks in the forward propagation. This is also called a *parallel module*.
 1. Assume that you want to concatenate multiple instances of the same network. Implement a factory function that generates multiple instances of the same module and build a larger network from it.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/54)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/55)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/264)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17989)
-:end_tab:

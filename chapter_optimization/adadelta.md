@@ -33,36 +33,12 @@ $$\begin{aligned}
 
 and $\epsilon$ (a small value such as $10^{-5}$) is added to maintain numerical stability.
 
-
-
 ## Implementation
 
 Adadelta needs to maintain two state variables for each variable, $\mathbf{s}_t$ and $\Delta\mathbf{x}_t$. This yields the following implementation.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import np, npx
-npx.set_np()
-
-def init_adadelta_states(feature_dim):
-    s_w, s_b = d2l.zeros((feature_dim, 1)), d2l.zeros(1)
-    delta_w, delta_b = d2l.zeros((feature_dim, 1)), d2l.zeros(1)
-    return ((s_w, delta_w), (s_b, delta_b))
-
-def adadelta(params, states, hyperparams):
-    rho, eps = hyperparams['rho'], 1e-5
-    for p, (s, delta) in zip(params, states):
-        # In-place updates via [:]
-        s[:] = rho * s + (1 - rho) * np.square(p.grad)
-        g = (np.sqrt(delta + eps) / np.sqrt(s + eps)) * p.grad
-        p[:] -= g
-        delta[:] = rho * delta + (1 - rho) * g * g
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
@@ -84,32 +60,10 @@ def adadelta(params, states, hyperparams):
         p.grad.data.zero_()
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import tensorflow as tf
-
-def init_adadelta_states(feature_dim):
-    s_w = tf.Variable(d2l.zeros((feature_dim, 1)))
-    s_b = tf.Variable(d2l.zeros(1))
-    delta_w = tf.Variable(d2l.zeros((feature_dim, 1)))
-    delta_b = tf.Variable(d2l.zeros(1))
-    return ((s_w, delta_w), (s_b, delta_b))
-
-def adadelta(params, grads, states, hyperparams):
-    rho, eps = hyperparams['rho'], 1e-5
-    for p, (s, delta), grad in zip(params, states, grads):
-        s[:].assign(rho * s + (1 - rho) * tf.math.square(grad))
-        g = (tf.math.sqrt(delta + eps) / tf.math.sqrt(s + eps)) * grad
-        p[:].assign(p - g)
-        delta[:].assign(rho * delta + (1 - rho) * g * g)
-```
 
 Choosing $\rho = 0.9$ amounts to a half-life time of 10 for each parameter update. This tends to work quite well. We get the following behavior.
 
 ```{.python .input}
-#@tab all
 data_iter, feature_dim = d2l.get_data_ch11(batch_size=10)
 d2l.train_ch11(adadelta, init_adadelta_states(feature_dim),
                {'rho': 0.9}, data_iter, feature_dim);
@@ -117,24 +71,12 @@ d2l.train_ch11(adadelta, init_adadelta_states(feature_dim),
 
 For a concise implementation we simply use the Adadelta algorithm from high-level APIs. This yields the following one-liner for a much more compact invocation.
 
-```{.python .input}
-#@tab mxnet
-d2l.train_concise_ch11('adadelta', {'rho': 0.9}, data_iter)
-```
 
 ```{.python .input}
-#@tab pytorch
 trainer = torch.optim.Adadelta
 d2l.train_concise_ch11(trainer, {'rho': 0.9}, data_iter)
 ```
 
-```{.python .input}
-#@tab tensorflow
-# adadelta is not converging at default learning rate
-# but it is converging at lr = 5.0
-trainer = tf.keras.optimizers.Adadelta
-d2l.train_concise_ch11(trainer, {'learning_rate':5.0, 'rho': 0.9}, data_iter)
-```
 
 ## Summary
 
@@ -149,15 +91,5 @@ d2l.train_concise_ch11(trainer, {'learning_rate':5.0, 'rho': 0.9}, data_iter)
 1. Is Adadelta really learning rate free? Could you find optimization problems that break Adadelta?
 1. Compare Adadelta to Adagrad and RMS prop to discuss their convergence behavior.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/357)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1076)
-:end_tab:
-
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1077)
-:end_tab:

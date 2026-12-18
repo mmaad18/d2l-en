@@ -16,18 +16,8 @@ will be transformed
 into minibatches
 that can be iterated over during training.
 
-```{.python .input}
-#@tab mxnet
-import collections
-from d2l import mxnet as d2l
-import math
-from mxnet import gluon, np
-import os
-import random
-```
 
 ```{.python .input}
-#@tab pytorch
 import collections
 from d2l import torch as d2l
 import math
@@ -49,7 +39,6 @@ represents a sentence of words that are separated by spaces.
 Here we treat each word as a token.
 
 ```{.python .input}
-#@tab all
 #@save
 d2l.DATA_HUB['ptb'] = (d2l.DATA_URL + 'ptb.zip',
                        '319d85e578af0cdc590547f26231e4e31cdf1e42')
@@ -76,7 +65,6 @@ Note that the original dataset
 also contains "&lt;unk&gt;" tokens that represent rare (unknown) words.
 
 ```{.python .input}
-#@tab all
 vocab = d2l.Vocab(sentences, min_freq=10)
 f'vocab size: {len(vocab)}'
 ```
@@ -122,7 +110,6 @@ and the higher the relative frequency of the word,
 the greater the probability of being discarded.
 
 ```{.python .input}
-#@tab all
 #@save
 def subsample(sentences, vocab):
     """Subsample high-frequency words."""
@@ -154,7 +141,6 @@ by dropping high-frequency words,
 which will lead to training speedup.
 
 ```{.python .input}
-#@tab all
 d2l.show_list_len_pair_hist(['origin', 'subsampled'], '# tokens per sentence',
                             'count', sentences, subsampled);
 ```
@@ -162,7 +148,6 @@ d2l.show_list_len_pair_hist(['origin', 'subsampled'], '# tokens per sentence',
 For individual tokens, the sampling rate of the high-frequency word "the" is less than 1/20.
 
 ```{.python .input}
-#@tab all
 def compare_counts(token):
     return (f'# of "{token}": '
             f'before={sum([l.count(token) for l in sentences])}, '
@@ -175,14 +160,12 @@ In contrast,
 low-frequency words "join" are completely kept.
 
 ```{.python .input}
-#@tab all
 compare_counts('join')
 ```
 
 After subsampling, we map tokens to their indices for the corpus.
 
 ```{.python .input}
-#@tab all
 corpus = [vocab[line] for line in subsampled]
 corpus[:3]
 ```
@@ -204,7 +187,6 @@ context window size
 are its context words.
 
 ```{.python .input}
-#@tab all
 #@save
 def get_centers_and_contexts(corpus, max_window_size):
     """Return center words and context words in skip-gram."""
@@ -230,7 +212,6 @@ Let the maximum context window size be 2
 and print all the center words and their context words.
 
 ```{.python .input}
-#@tab all
 tiny_dataset = [list(range(7)), list(range(7, 10))]
 print('dataset', tiny_dataset)
 for center, context in zip(*get_centers_and_contexts(tiny_dataset, 2)):
@@ -242,7 +223,6 @@ we set the maximum context window size to 5.
 The following extracts all the center words and their context words in the dataset.
 
 ```{.python .input}
-#@tab all
 all_centers, all_contexts = get_centers_and_contexts(corpus, 5)
 f'# center-context pairs: {sum([len(contexts) for contexts in all_contexts])}'
 ```
@@ -257,7 +237,6 @@ where the (possibly unnormalized) sampling distribution is passed
 via the argument `sampling_weights`.
 
 ```{.python .input}
-#@tab all
 #@save
 class RandomGenerator:
     """Randomly draw among {1, ..., n} according to n sampling weights."""
@@ -283,11 +262,6 @@ we can draw 10 random variables $X$
 among indices 1, 2, and 3
 with sampling probabilities $P(X=1)=2/9, P(X=2)=3/9$, and $P(X=3)=4/9$ as follows.
 
-```{.python .input}
-#@tab mxnet
-generator = RandomGenerator([2, 3, 4])
-[generator.draw() for _ in range(10)]
-```
 
 For a pair of center word and context word, 
 we randomly sample `K` (5 in the experiment) noise words. According to the suggestions in the word2vec paper,
@@ -300,7 +274,6 @@ raised to
 the power of 0.75 :cite:`Mikolov.Sutskever.Chen.ea.2013`.
 
 ```{.python .input}
-#@tab all
 #@save
 def get_negatives(all_contexts, vocab, counter, K):
     """Return noise words in negative sampling."""
@@ -333,8 +306,6 @@ they will be transformed into
 minibatches of examples
 that can be iteratively loaded
 during training.
-
-
 
 In a minibatch,
 the $i^\textrm{th}$ example includes a center word
@@ -375,7 +346,6 @@ during training,
 such as including the mask variable.
 
 ```{.python .input}
-#@tab all
 #@save
 def batchify(data):
     """Return a minibatch of examples for skip-gram with negative sampling."""
@@ -394,7 +364,6 @@ def batchify(data):
 Let's test this function using a minibatch of two examples.
 
 ```{.python .input}
-#@tab all
 x_1 = (1, [2, 2], [3, 3, 3, 3])
 x_2 = (1, [2, 2, 2], [3, 3])
 batch = batchify((x_1, x_2))
@@ -408,29 +377,8 @@ for name, data in zip(names, batch):
 
 Last, we define the `load_data_ptb` function that reads the PTB dataset and returns the data iterator and the vocabulary.
 
-```{.python .input}
-#@tab mxnet
-#@save
-def load_data_ptb(batch_size, max_window_size, num_noise_words):
-    """Download the PTB dataset and then load it into memory."""
-    sentences = read_ptb()
-    vocab = d2l.Vocab(sentences, min_freq=10)
-    subsampled, counter = subsample(sentences, vocab)
-    corpus = [vocab[line] for line in subsampled]
-    all_centers, all_contexts = get_centers_and_contexts(
-        corpus, max_window_size)
-    all_negatives = get_negatives(
-        all_contexts, vocab, counter, num_noise_words)
-    dataset = gluon.data.ArrayDataset(
-        all_centers, all_contexts, all_negatives)
-    data_iter = gluon.data.DataLoader(
-        dataset, batch_size, shuffle=True,batchify_fn=batchify,
-        num_workers=d2l.get_dataloader_workers())
-    return data_iter, vocab
-```
 
 ```{.python .input}
-#@tab pytorch
 #@save
 def load_data_ptb(batch_size, max_window_size, num_noise_words):
     """Download the PTB dataset and then load it into memory."""
@@ -469,7 +417,6 @@ def load_data_ptb(batch_size, max_window_size, num_noise_words):
 Let's print the first minibatch of the data iterator.
 
 ```{.python .input}
-#@tab all
 data_iter, vocab = load_data_ptb(512, 5, 5)
 for batch in data_iter:
     for name, data in zip(names, batch):
@@ -482,18 +429,11 @@ for batch in data_iter:
 * High-frequency words may not be so useful in training. We can subsample them for speedup in training.
 * For computational efficiency, we load examples in minibatches. We can define other variables to distinguish paddings from non-paddings, and positive examples from negative ones.
 
-
-
 ## Exercises
 
 1. How does the running time of code in this section changes if not using subsampling?
 1. The `RandomGenerator` class caches `k` random sampling results. Set `k` to other values and see how it affects the data loading speed.
 1. What other hyperparameters in the code of this section may affect the data loading speed?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/383)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1330)
-:end_tab:

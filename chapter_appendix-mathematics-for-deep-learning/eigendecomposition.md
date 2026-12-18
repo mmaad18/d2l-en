@@ -88,18 +88,8 @@ We can solve this with the vectors $[1, -1]^\top$ and $[1, 2]^\top$ respectively
 
 We can check this in code using the built-in `numpy.linalg.eig` routine.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from IPython import display
-import numpy as np
-
-np.linalg.eig(np.array([[2, 1], [2, 3]]))
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 from IPython import display
@@ -108,15 +98,6 @@ import torch
 torch.linalg.eig(torch.tensor([[2, 1], [2, 3]], dtype=torch.float64))
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-from IPython import display
-import tensorflow as tf
-
-tf.linalg.eig(tf.constant([[2, 1], [2, 3]], dtype=tf.float64))
-```
 
 Note that `numpy` normalizes the eigenvectors to be of length one,
 whereas we took ours to be of arbitrary length.
@@ -276,19 +257,8 @@ Performing the numerical computation shows
 that the eigenvalues are approximately $0.99$, $2.97$, $4.95$, $9.08$,
 all comfortably inside the ranges provided.
 
-```{.python .input}
-#@tab mxnet
-A = np.array([[1.0, 0.1, 0.1, 0.1],
-              [0.1, 3.0, 0.2, 0.3],
-              [0.1, 0.2, 5.0, 0.5],
-              [0.1, 0.3, 0.5, 9.0]])
-
-v, _ = np.linalg.eig(A)
-v
-```
 
 ```{.python .input}
-#@tab pytorch
 A = torch.tensor([[1.0, 0.1, 0.1, 0.1],
               [0.1, 3.0, 0.2, 0.3],
               [0.1, 0.2, 5.0, 0.5],
@@ -298,16 +268,6 @@ v, _ = torch.linalg.eig(A)
 v
 ```
 
-```{.python .input}
-#@tab tensorflow
-A = tf.constant([[1.0, 0.1, 0.1, 0.1],
-                [0.1, 3.0, 0.2, 0.3],
-                [0.1, 0.2, 5.0, 0.5],
-                [0.1, 0.3, 0.5, 9.0]])
-
-v, _ = tf.linalg.eigh(A)
-v
-```
 
 In this way, eigenvalues can be approximated,
 and the approximations will be fairly accurate
@@ -344,17 +304,8 @@ When these models are initialized, $A$ is taken to be
 a random matrix with Gaussian entries, so let's make one of those.
 To be concrete, we start with a mean zero, variance one Gaussian distributed $5 \times 5$ matrix.
 
-```{.python .input}
-#@tab mxnet
-np.random.seed(8675309)
-
-k = 5
-A = np.random.randn(k, k)
-A
-```
 
 ```{.python .input}
-#@tab pytorch
 torch.manual_seed(42)
 
 k = 5
@@ -362,12 +313,6 @@ A = torch.randn(k, k, dtype=torch.float64)
 A
 ```
 
-```{.python .input}
-#@tab tensorflow
-k = 5
-A = tf.random.normal((k, k), dtype=tf.float64)
-A
-```
 
 ### Behavior on Random Data
 For simplicity in our toy model,
@@ -394,21 +339,8 @@ to make sure that our output changes depending on our input, but not much!
 Let's see what happens when we repeatedly multiply our matrix $\mathbf{A}$
 against a random input vector, and keep track of the norm.
 
-```{.python .input}
-#@tab mxnet
-# Calculate the sequence of norms after repeatedly applying `A`
-v_in = np.random.randn(k, 1)
-
-norm_list = [np.linalg.norm(v_in)]
-for i in range(1, 100):
-    v_in = A.dot(v_in)
-    norm_list.append(np.linalg.norm(v_in))
-
-d2l.plot(np.arange(0, 100), norm_list, 'Iteration', 'Value')
-```
 
 ```{.python .input}
-#@tab pytorch
 # Calculate the sequence of norms after repeatedly applying `A`
 v_in = torch.randn(k, 1, dtype=torch.float64)
 
@@ -420,34 +352,12 @@ for i in range(1, 100):
 d2l.plot(torch.arange(0, 100), norm_list, 'Iteration', 'Value')
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Calculate the sequence of norms after repeatedly applying `A`
-v_in = tf.random.normal((k, 1), dtype=tf.float64)
-
-norm_list = [tf.norm(v_in).numpy()]
-for i in range(1, 100):
-    v_in = tf.matmul(A, v_in)
-    norm_list.append(tf.norm(v_in).numpy())
-
-d2l.plot(tf.range(0, 100), norm_list, 'Iteration', 'Value')
-```
 
 The norm is growing uncontrollably!
 Indeed if we take the list of quotients, we will see a pattern.
 
-```{.python .input}
-#@tab mxnet
-# Compute the scaling factor of the norms
-norm_ratio_list = []
-for i in range(1, 100):
-    norm_ratio_list.append(norm_list[i]/norm_list[i - 1])
-
-d2l.plot(np.arange(1, 100), norm_ratio_list, 'Iteration', 'Ratio')
-```
 
 ```{.python .input}
-#@tab pytorch
 # Compute the scaling factor of the norms
 norm_ratio_list = []
 for i in range(1, 100):
@@ -456,15 +366,6 @@ for i in range(1, 100):
 d2l.plot(torch.arange(1, 100), norm_ratio_list, 'Iteration', 'Ratio')
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Compute the scaling factor of the norms
-norm_ratio_list = []
-for i in range(1, 100):
-    norm_ratio_list.append(norm_list[i]/norm_list[i - 1])
-
-d2l.plot(tf.range(1, 100), norm_ratio_list, 'Iteration', 'Ratio')
-```
 
 If we look at the last portion of the above computation,
 we see that the random vector is stretched by a factor of `1.974459321485[...]`,
@@ -484,17 +385,8 @@ By taking the norm of the complex number
 (square root of the sums of squares of real and imaginary parts)
 we can measure that stretching factor. Let's also sort them.
 
-```{.python .input}
-#@tab mxnet
-# Compute the eigenvalues
-eigs = np.linalg.eigvals(A).tolist()
-norm_eigs = [np.absolute(x) for x in eigs]
-norm_eigs.sort()
-print(f'norms of eigenvalues: {norm_eigs}')
-```
 
 ```{.python .input}
-#@tab pytorch
 # Compute the eigenvalues
 eigs = torch.linalg.eig(A).eigenvalues.tolist()
 norm_eigs = [torch.abs(torch.tensor(x)) for x in eigs]
@@ -502,14 +394,6 @@ norm_eigs.sort()
 print(f'norms of eigenvalues: {norm_eigs}')
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Compute the eigenvalues
-eigs = tf.linalg.eigh(A)[0].numpy().tolist()
-norm_eigs = [tf.abs(tf.constant(x, dtype=tf.float64)) for x in eigs]
-norm_eigs.sort()
-print(f'norms of eigenvalues: {norm_eigs}')
-```
 
 ### An Observation
 
@@ -554,24 +438,8 @@ To do so, we now rescale our matrix by this principle eigenvalue
 so that the largest eigenvalue is instead now just one.
 Let's see what happens in this case.
 
-```{.python .input}
-#@tab mxnet
-# Rescale the matrix `A`
-A /= norm_eigs[-1]
-
-# Do the same experiment again
-v_in = np.random.randn(k, 1)
-
-norm_list = [np.linalg.norm(v_in)]
-for i in range(1, 100):
-    v_in = A.dot(v_in)
-    norm_list.append(np.linalg.norm(v_in))
-
-d2l.plot(np.arange(0, 100), norm_list, 'Iteration', 'Value')
-```
 
 ```{.python .input}
-#@tab pytorch
 # Rescale the matrix `A`
 A /= norm_eigs[-1]
 
@@ -586,36 +454,11 @@ for i in range(1, 100):
 d2l.plot(torch.arange(0, 100), norm_list, 'Iteration', 'Value')
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Rescale the matrix `A`
-A /= norm_eigs[-1]
-
-# Do the same experiment again
-v_in = tf.random.normal((k, 1), dtype=tf.float64)
-
-norm_list = [tf.norm(v_in).numpy()]
-for i in range(1, 100):
-    v_in = tf.matmul(A, v_in)
-    norm_list.append(tf.norm(v_in).numpy())
-
-d2l.plot(tf.range(0, 100), norm_list, 'Iteration', 'Value')
-```
 
 We can also plot the ratio between consecutive norms as before and see that indeed it stabilizes.
 
-```{.python .input}
-#@tab mxnet
-# Also plot the ratio
-norm_ratio_list = []
-for i in range(1, 100):
-    norm_ratio_list.append(norm_list[i]/norm_list[i-1])
-
-d2l.plot(np.arange(1, 100), norm_ratio_list, 'Iteration', 'Ratio')
-```
 
 ```{.python .input}
-#@tab pytorch
 # Also plot the ratio
 norm_ratio_list = []
 for i in range(1, 100):
@@ -624,15 +467,6 @@ for i in range(1, 100):
 d2l.plot(torch.arange(1, 100), norm_ratio_list, 'Iteration', 'Ratio')
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Also plot the ratio
-norm_ratio_list = []
-for i in range(1, 100):
-    norm_ratio_list.append(norm_list[i]/norm_list[i-1])
-
-d2l.plot(tf.range(1, 100), norm_ratio_list, 'Iteration', 'Ratio')
-```
 
 ## Discussion
 
@@ -681,15 +515,5 @@ $$
 \end{bmatrix}.
 $$
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/411)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1086)
-:end_tab:
-
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1087)
-:end_tab:

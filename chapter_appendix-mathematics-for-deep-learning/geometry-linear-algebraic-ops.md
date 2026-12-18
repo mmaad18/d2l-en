@@ -19,7 +19,6 @@ as either points or directions in space.
 Fundamentally, a vector is a list of numbers such as the Python list below.
 
 ```{.python .input}
-#@tab all
 v = [1, 7, 0, 1]
 ```
 
@@ -146,22 +145,8 @@ Indeed, we can use this in three or three million dimensions without issue.
 
 As a simple example, let's see how to compute the angle between a pair of vectors:
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from IPython import display
-from mxnet import gluon, np, npx
-npx.set_np()
-
-def angle(v, w):
-    return np.arccos(v.dot(w) / (np.linalg.norm(v) * np.linalg.norm(w)))
-
-angle(np.array([0, 1, 2]), np.array([2, 3, 4]))
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 from IPython import display
@@ -175,18 +160,6 @@ def angle(v, w):
 angle(torch.tensor([0, 1, 2], dtype=torch.float32), torch.tensor([2.0, 3, 4]))
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-from IPython import display
-import tensorflow as tf
-
-def angle(v, w):
-    return tf.acos(tf.tensordot(v, w, axes=1) / (tf.norm(v) * tf.norm(w)))
-
-angle(tf.constant([0, 1, 2], dtype=tf.float32), tf.constant([2.0, 3, 4]))
-```
 
 We will not use it right now, but it is useful to know
 that we will refer to vectors for which the angle is $\pi/2$
@@ -306,26 +279,8 @@ to classify tiny images of t-shirts and trousers from the Fashion-MNIST dataset
 by just taking the vector between their means to define the decision plane
 and eyeball a crude threshold.  First we will load the data and compute the averages.
 
-```{.python .input}
-#@tab mxnet
-# Load in the dataset
-train = gluon.data.vision.FashionMNIST(train=True)
-test = gluon.data.vision.FashionMNIST(train=False)
-
-X_train_0 = np.stack([x[0] for x in train if x[1] == 0]).astype(float)
-X_train_1 = np.stack([x[0] for x in train if x[1] == 1]).astype(float)
-X_test = np.stack(
-    [x[0] for x in test if x[1] == 0 or x[1] == 1]).astype(float)
-y_test = np.stack(
-    [x[1] for x in test if x[1] == 0 or x[1] == 1]).astype(float)
-
-# Compute averages
-ave_0 = np.mean(X_train_0, axis=0)
-ave_1 = np.mean(X_train_1, axis=0)
-```
 
 ```{.python .input}
-#@tab pytorch
 # Load in the dataset
 trans = []
 trans.append(transforms.ToTensor())
@@ -349,75 +304,30 @@ ave_0 = torch.mean(X_train_0, axis=0)
 ave_1 = torch.mean(X_train_1, axis=0)
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Load in the dataset
-((train_images, train_labels), (
-    test_images, test_labels)) = tf.keras.datasets.fashion_mnist.load_data()
-
-
-X_train_0 = tf.cast(tf.stack(train_images[[i for i, label in enumerate(
-    train_labels) if label == 0]] * 256), dtype=tf.float32)
-X_train_1 = tf.cast(tf.stack(train_images[[i for i, label in enumerate(
-    train_labels) if label == 1]] * 256), dtype=tf.float32)
-X_test = tf.cast(tf.stack(test_images[[i for i, label in enumerate(
-    test_labels) if label == 0]] * 256), dtype=tf.float32)
-y_test = tf.cast(tf.stack(test_images[[i for i, label in enumerate(
-    test_labels) if label == 1]] * 256), dtype=tf.float32)
-
-# Compute averages
-ave_0 = tf.reduce_mean(X_train_0, axis=0)
-ave_1 = tf.reduce_mean(X_train_1, axis=0)
-```
 
 It can be informative to examine these averages in detail, so let's plot what they look like.  In this case, we see that the average indeed resembles a blurry image of a t-shirt.
 
 ```{.python .input}
-#@tab mxnet, pytorch
 # Plot average t-shirt
 d2l.set_figsize()
 d2l.plt.imshow(ave_0.reshape(28, 28).tolist(), cmap='Greys')
 d2l.plt.show()
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Plot average t-shirt
-d2l.set_figsize()
-d2l.plt.imshow(tf.reshape(ave_0, (28, 28)), cmap='Greys')
-d2l.plt.show()
-```
 
 In the second case, we again see that the average resembles a blurry image of trousers.
 
 ```{.python .input}
-#@tab mxnet, pytorch
 # Plot average trousers
 d2l.plt.imshow(ave_1.reshape(28, 28).tolist(), cmap='Greys')
 d2l.plt.show()
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Plot average trousers
-d2l.plt.imshow(tf.reshape(ave_1, (28, 28)), cmap='Greys')
-d2l.plt.show()
-```
 
 In a fully machine learned solution, we would learn the threshold from the dataset.  In this case, I simply eyeballed a threshold that looked good on the training data by hand.
 
-```{.python .input}
-#@tab mxnet
-# Print test set accuracy with eyeballed threshold
-w = (ave_1 - ave_0).T
-predictions = X_test.reshape(2000, -1).dot(w.flatten()) > -1500000
-
-# Accuracy
-np.mean(predictions.astype(y_test.dtype) == y_test, dtype=np.float64)
-```
 
 ```{.python .input}
-#@tab pytorch
 # Print test set accuracy with eyeballed threshold
 w = (ave_1 - ave_0).T
 # '@' is Matrix Multiplication operator in pytorch.
@@ -427,16 +337,6 @@ predictions = X_test.reshape(2000, -1) @ (w.flatten()) > -1500000
 torch.mean((predictions.type(y_test.dtype) == y_test).float(), dtype=torch.float64)
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Print test set accuracy with eyeballed threshold
-w = tf.transpose(ave_1 - ave_0)
-predictions = tf.reduce_sum(X_test * tf.nest.flatten(w), axis=0) > -1500000
-
-# Accuracy
-tf.reduce_mean(
-    tf.cast(tf.cast(predictions, y_test.dtype) == y_test, tf.float32))
-```
 
 ## Geometry of Linear Transformations
 
@@ -689,26 +589,13 @@ $$
 We can test to see this by seeing that multiplying
 by the inverse given by the formula above works in practice.
 
-```{.python .input}
-#@tab mxnet
-M = np.array([[1, 2], [1, 4]])
-M_inv = np.array([[2, -1], [-0.5, 0.5]])
-M_inv.dot(M)
-```
 
 ```{.python .input}
-#@tab pytorch
 M = torch.tensor([[1, 2], [1, 4]], dtype=torch.float32)
 M_inv = torch.tensor([[2, -1], [-0.5, 0.5]])
 M_inv @ M
 ```
 
-```{.python .input}
-#@tab tensorflow
-M = tf.constant([[1, 2], [1, 4]], dtype=tf.float32)
-M_inv = tf.constant([[2, -1], [-0.5, 0.5]])
-tf.matmul(M_inv, M)
-```
 
 ### Numerical Issues
 While the inverse of a matrix is useful in theory,
@@ -785,21 +672,11 @@ This area is referred to as the *determinant*.
 
 Let's check this quickly with some example code.
 
-```{.python .input}
-#@tab mxnet
-import numpy as np
-np.linalg.det(np.array([[1, -1], [2, 3]]))
-```
 
 ```{.python .input}
-#@tab pytorch
 torch.det(torch.tensor([[1, -1], [2, 3]], dtype=torch.float32))
 ```
 
-```{.python .input}
-#@tab tensorflow
-tf.linalg.det(tf.constant([[1, -1], [2, 3]], dtype=tf.float32))
-```
 
 The eagle-eyed amongst us will notice
 that this expression can be zero or even negative.
@@ -907,19 +784,8 @@ Tensors may flexibly be operated on in code as well.
 As seen in :numref:`sec_linear-algebra`,
 we can create tensors as is shown below.
 
-```{.python .input}
-#@tab mxnet
-# Define tensors
-B = np.array([[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]])
-A = np.array([[1, 2], [3, 4]])
-v = np.array([1, 2])
-
-# Print out the shapes
-A.shape, B.shape, v.shape
-```
 
 ```{.python .input}
-#@tab pytorch
 # Define tensors
 B = torch.tensor([[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]])
 A = torch.tensor([[1, 2], [3, 4]])
@@ -929,16 +795,6 @@ v = torch.tensor([1, 2])
 A.shape, B.shape, v.shape
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Define tensors
-B = tf.constant([[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]])
-A = tf.constant([[1, 2], [3, 4]])
-v = tf.constant([1, 2])
-
-# Print out the shapes
-A.shape, B.shape, v.shape
-```
 
 Einstein summation has been implemented directly.
 The indices that occurs in the Einstein summation can be passed as a string,
@@ -948,23 +804,12 @@ we can consider the Einstein summation seen above
 ($\mathbf{A}\mathbf{v} = a_{ij}v_j$)
 and strip out the indices themselves to get the implementation:
 
-```{.python .input}
-#@tab mxnet
-# Reimplement matrix multiplication
-np.einsum("ij, j -> i", A, v), A.dot(v)
-```
 
 ```{.python .input}
-#@tab pytorch
 # Reimplement matrix multiplication
 torch.einsum("ij, j -> i", A, v), A@v
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Reimplement matrix multiplication
-tf.einsum("ij, j -> i", A, v), tf.matmul(A, tf.reshape(v, (2, 1)))
-```
 
 This is a highly flexible notation.
 For instance if we want to compute
@@ -976,20 +821,11 @@ $$
 
 it can be implemented via Einstein summation as:
 
-```{.python .input}
-#@tab mxnet
-np.einsum("ijk, il, j -> kl", B, A, v)
-```
 
 ```{.python .input}
-#@tab pytorch
 torch.einsum("ijk, il, j -> kl", B, A, v)
 ```
 
-```{.python .input}
-#@tab tensorflow
-tf.einsum("ijk, il, j -> kl", B, A, v)
-```
 
 This notation is readable and efficient for humans,
 however bulky if for whatever reason
@@ -998,20 +834,11 @@ For this reason, `einsum` provides an alternative notation
 by providing integer indices for each tensor.
 For example, the same tensor contraction can also be written as:
 
-```{.python .input}
-#@tab mxnet
-np.einsum(B, [0, 1, 2], A, [0, 3], v, [1], [2, 3])
-```
 
 ```{.python .input}
-#@tab pytorch
 # PyTorch does not support this type of notation.
 ```
 
-```{.python .input}
-#@tab tensorflow
-# TensorFlow does not support this type of notation.
-```
 
 Either notation allows for concise and efficient representation of tensor contractions in code.
 
@@ -1050,14 +877,5 @@ $$
 6. The vectors $e_1 = \begin{bmatrix}1\\0\end{bmatrix}$ and $e_2 = \begin{bmatrix}0\\1\end{bmatrix}$ are orthogonal.  What is the condition on a matrix $A$ so that $Ae_1$ and $Ae_2$ are orthogonal?
 7. How can you write $\textrm{tr}(\mathbf{A}^4)$ in Einstein notation for an arbitrary matrix $A$?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/410)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1084)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1085)
-:end_tab:

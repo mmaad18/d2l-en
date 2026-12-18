@@ -12,45 +12,12 @@ outlined in :numref:`sec_text-sequence`.
 We start by loading the dataset.
 
 ```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select('mxnet', 'pytorch', 'tensorflow', 'jax')
-```
-
-```{.python .input  n=2}
-%%tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-import math
-from mxnet import autograd, gluon, np, npx
-npx.set_np()
-```
-
-```{.python .input}
-%%tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import math
 import torch
 from torch import nn
 from torch.nn import functional as F
-```
-
-```{.python .input}
-%%tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import math
-import tensorflow as tf
-```
-
-```{.python .input  n=5}
-%%tab jax
-%matplotlib inline
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
-import math
 ```
 
 ## RNN Model
@@ -62,46 +29,18 @@ Note that the number of hidden units `num_hiddens`
 is a tunable hyperparameter.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 class RNNScratch(d2l.Module):  #@save
     """The RNN model implemented from scratch."""
     def __init__(self, num_inputs, num_hiddens, sigma=0.01):
         super().__init__()
         self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.W_xh = d2l.randn(num_inputs, num_hiddens) * sigma
-            self.W_hh = d2l.randn(
-                num_hiddens, num_hiddens) * sigma
-            self.b_h = d2l.zeros(num_hiddens)
-        if tab.selected('pytorch'):
-            self.W_xh = nn.Parameter(
-                d2l.randn(num_inputs, num_hiddens) * sigma)
-            self.W_hh = nn.Parameter(
-                d2l.randn(num_hiddens, num_hiddens) * sigma)
-            self.b_h = nn.Parameter(d2l.zeros(num_hiddens))
-        if tab.selected('tensorflow'):
-            self.W_xh = tf.Variable(d2l.normal(
-                (num_inputs, num_hiddens)) * sigma)
-            self.W_hh = tf.Variable(d2l.normal(
-                (num_hiddens, num_hiddens)) * sigma)
-            self.b_h = tf.Variable(d2l.zeros(num_hiddens))
+        self.W_xh = nn.Parameter(
+            d2l.randn(num_inputs, num_hiddens) * sigma)
+        self.W_hh = nn.Parameter(
+            d2l.randn(num_hiddens, num_hiddens) * sigma)
+        self.b_h = nn.Parameter(d2l.zeros(num_hiddens))
 ```
 
-```{.python .input  n=7}
-%%tab jax
-class RNNScratch(nn.Module):  #@save
-    """The RNN model implemented from scratch."""
-    num_inputs: int
-    num_hiddens: int
-    sigma: float = 0.01
-
-    def setup(self):
-        self.W_xh = self.param('W_xh', nn.initializers.normal(self.sigma),
-                               (self.num_inputs, self.num_hiddens))
-        self.W_hh = self.param('W_hh', nn.initializers.normal(self.sigma),
-                               (self.num_hiddens, self.num_hiddens))
-        self.b_h = self.param('b_h', nn.initializers.zeros, (self.num_hiddens))
-```
 
 [**The `forward` method below defines how to compute 
 the output and hidden state at any time step,
@@ -114,23 +53,14 @@ one time step at a time.
 The model here uses a $\tanh$ activation function (:numref:`subsec_tanh`).
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(RNNScratch)  #@save
 def forward(self, inputs, state=None):
     if state is None:
         # Initial state with shape: (batch_size, num_hiddens)
-        if tab.selected('mxnet'):
-            state = d2l.zeros((inputs.shape[1], self.num_hiddens),
-                              ctx=inputs.ctx)
-        if tab.selected('pytorch'):
-            state = d2l.zeros((inputs.shape[1], self.num_hiddens),
-                              device=inputs.device)
-        if tab.selected('tensorflow'):
-            state = d2l.zeros((inputs.shape[1], self.num_hiddens))
+        state = d2l.zeros((inputs.shape[1], self.num_hiddens),
+                          device=inputs.device)
     else:
         state, = state
-        if tab.selected('tensorflow'):
-            state = d2l.reshape(state, (-1, self.num_hiddens))
     outputs = []
     for X in inputs:  # Shape of inputs: (num_steps, batch_size, num_inputs) 
         state = d2l.tanh(d2l.matmul(X, self.W_xh) +
@@ -139,38 +69,16 @@ def forward(self, inputs, state=None):
     return outputs, state
 ```
 
-```{.python .input  n=9}
-%%tab jax
-@d2l.add_to_class(RNNScratch)  #@save
-def __call__(self, inputs, state=None):
-    if state is not None:
-        state, = state
-    outputs = []
-    for X in inputs:  # Shape of inputs: (num_steps, batch_size, num_inputs) 
-        state = d2l.tanh(d2l.matmul(X, self.W_xh) + (
-            d2l.matmul(state, self.W_hh) if state is not None else 0)
-                         + self.b_h)
-        outputs.append(state)
-    return outputs, state
-```
 
 We can feed a minibatch of input sequences into an RNN model as follows.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 batch_size, num_inputs, num_hiddens, num_steps = 2, 16, 32, 100
 rnn = RNNScratch(num_inputs, num_hiddens)
 X = d2l.ones((num_steps, batch_size, num_inputs))
 outputs, state = rnn(X)
 ```
 
-```{.python .input  n=11}
-%%tab jax
-batch_size, num_inputs, num_hiddens, num_steps = 2, 16, 32, 100
-rnn = RNNScratch(num_inputs, num_hiddens)
-X = d2l.ones((num_steps, batch_size, num_inputs))
-(outputs, state), _ = rnn.init_with_output(d2l.get_key(), X)
-```
 
 Let's check whether the RNN model
 produces results of the correct shapes
@@ -178,7 +86,6 @@ to ensure that the dimensionality
 of the hidden state remains unchanged.
 
 ```{.python .input}
-%%tab all
 def check_len(a, n):  #@save
     """Check the length of a list."""
     assert len(a) == n, f'list\'s length {len(a)} != expected length {n}'
@@ -210,7 +117,6 @@ As discussed in :numref:`subsec_perplexity`, this ensures
 that sequences of different length are comparable.
 
 ```{.python .input}
-%%tab pytorch
 class RNNLMScratch(d2l.Classifier):  #@save
     """The RNN-based language model implemented from scratch."""
     def __init__(self, rnn, vocab_size, lr=0.01):
@@ -231,62 +137,6 @@ class RNNLMScratch(d2l.Classifier):  #@save
         
     def validation_step(self, batch):
         l = self.loss(self(*batch[:-1]), batch[-1])
-        self.plot('ppl', d2l.exp(l), train=False)
-```
-
-```{.python .input}
-%%tab mxnet, tensorflow
-class RNNLMScratch(d2l.Classifier):  #@save
-    """The RNN-based language model implemented from scratch."""
-    def __init__(self, rnn, vocab_size, lr=0.01):
-        super().__init__()
-        self.save_hyperparameters()
-        self.init_params()
-        
-    def init_params(self):
-        if tab.selected('mxnet'):
-            self.W_hq = d2l.randn(
-                self.rnn.num_hiddens, self.vocab_size) * self.rnn.sigma
-            self.b_q = d2l.zeros(self.vocab_size)        
-            for param in self.get_scratch_params():
-                param.attach_grad()
-        if tab.selected('tensorflow'):
-            self.W_hq = tf.Variable(d2l.normal(
-                (self.rnn.num_hiddens, self.vocab_size)) * self.rnn.sigma)
-            self.b_q = tf.Variable(d2l.zeros(self.vocab_size))
-        
-    def training_step(self, batch):
-        l = self.loss(self(*batch[:-1]), batch[-1])
-        self.plot('ppl', d2l.exp(l), train=True)
-        return l
-        
-    def validation_step(self, batch):
-        l = self.loss(self(*batch[:-1]), batch[-1])
-        self.plot('ppl', d2l.exp(l), train=False)
-```
-
-```{.python .input  n=14}
-%%tab jax
-class RNNLMScratch(d2l.Classifier):  #@save
-    """The RNN-based language model implemented from scratch."""
-    rnn: nn.Module
-    vocab_size: int
-    lr: float = 0.01
-
-    def setup(self):
-        self.W_hq = self.param('W_hq', nn.initializers.normal(self.rnn.sigma),
-                               (self.rnn.num_hiddens, self.vocab_size))
-        self.b_q = self.param('b_q', nn.initializers.zeros, (self.vocab_size))
-
-    def training_step(self, params, batch, state):
-        value, grads = jax.value_and_grad(
-            self.loss, has_aux=True)(params, batch[:-1], batch[-1], state)
-        l, _ = value
-        self.plot('ppl', d2l.exp(l), train=True)
-        return value, grads
-
-    def validation_step(self, params, batch, state):
-        l, _ = self.loss(params, batch[:-1], batch[-1], state)
         self.plot('ppl', d2l.exp(l), train=False)
 ```
 
@@ -321,24 +171,9 @@ For example, if the vocabulary had five elements,
 then the one-hot vectors corresponding 
 to indices 0 and 2 would be the following.
 
-```{.python .input}
-%%tab mxnet
-npx.one_hot(np.array([0, 2]), 5)
-```
 
 ```{.python .input}
-%%tab pytorch
 F.one_hot(torch.tensor([0, 2]), 5)
-```
-
-```{.python .input}
-%%tab tensorflow
-tf.one_hot(tf.constant([0, 2]), 5)
-```
-
-```{.python .input  n=18}
-%%tab jax
-jax.nn.one_hot(jnp.array([0, 2]), 5)
 ```
 
 (**The minibatches that we sample at each iteration
@@ -355,18 +190,10 @@ time step by time step
 (e.g., in the above `forward` method).
 
 ```{.python .input}
-%%tab all
 @d2l.add_to_class(RNNLMScratch)  #@save
 def one_hot(self, X):    
     # Output shape: (num_steps, batch_size, vocab_size)    
-    if tab.selected('mxnet'):
-        return npx.one_hot(X.T, self.vocab_size)
-    if tab.selected('pytorch'):
-        return F.one_hot(X.T, self.vocab_size).type(torch.float32)
-    if tab.selected('tensorflow'):
-        return tf.one_hot(tf.transpose(X), self.vocab_size)
-    if tab.selected('jax'):
-        return jax.nn.one_hot(X.T, self.vocab_size)
+    return F.one_hot(X.T, self.vocab_size).type(torch.float32)
 ```
 
 ### Transforming RNN Outputs
@@ -375,7 +202,6 @@ The language model uses a fully connected output layer
 to transform RNN outputs into token predictions at each time step.
 
 ```{.python .input}
-%%tab all
 @d2l.add_to_class(RNNLMScratch)  #@save
 def output_layer(self, rnn_outputs):
     outputs = [d2l.matmul(H, self.W_hq) + self.b_q for H in rnn_outputs]
@@ -392,20 +218,11 @@ Let's [**check whether the forward computation
 produces outputs with the correct shape.**]
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 model = RNNLMScratch(rnn, num_inputs)
 outputs = model(d2l.ones((batch_size, num_steps), dtype=d2l.int64))
 check_shape(outputs, (batch_size, num_steps, num_inputs))
 ```
 
-```{.python .input  n=23}
-%%tab jax
-model = RNNLMScratch(rnn, num_inputs)
-outputs, _ = model.init_with_output(d2l.get_key(),
-                                    d2l.ones((batch_size, num_steps),
-                                             dtype=d2l.int32))
-check_shape(outputs, (batch_size, num_steps, num_inputs))
-```
 
 ## [**Gradient Clipping**]
 
@@ -533,21 +350,8 @@ Note that when computing the gradient norm,
 we are concatenating all model parameters,
 treating them as a single giant parameter vector.
 
-```{.python .input}
-%%tab mxnet
-@d2l.add_to_class(d2l.Trainer)  #@save
-def clip_gradients(self, grad_clip_val, model):
-    params = model.parameters()
-    if not isinstance(params, list):
-        params = [p.data() for p in params.values()]    
-    norm = math.sqrt(sum((p.grad ** 2).sum() for p in params))
-    if norm > grad_clip_val:
-        for param in params:
-            param.grad[:] *= grad_clip_val / norm
-```
 
 ```{.python .input}
-%%tab pytorch
 @d2l.add_to_class(d2l.Trainer)  #@save
 def clip_gradients(self, grad_clip_val, model):
     params = [p for p in model.parameters() if p.requires_grad]
@@ -555,32 +359,6 @@ def clip_gradients(self, grad_clip_val, model):
     if norm > grad_clip_val:
         for param in params:
             param.grad[:] *= grad_clip_val / norm
-```
-
-```{.python .input}
-%%tab tensorflow
-@d2l.add_to_class(d2l.Trainer)  #@save
-def clip_gradients(self, grad_clip_val, grads):
-    grad_clip_val = tf.constant(grad_clip_val, dtype=tf.float32)
-    new_grads = [tf.convert_to_tensor(grad) if isinstance(
-        grad, tf.IndexedSlices) else grad for grad in grads]    
-    norm = tf.math.sqrt(sum((tf.reduce_sum(grad ** 2)) for grad in new_grads))
-    if tf.greater(norm, grad_clip_val):
-        for i, grad in enumerate(new_grads):
-            new_grads[i] = grad * grad_clip_val / norm
-        return new_grads
-    return grads
-```
-
-```{.python .input  n=27}
-%%tab jax
-@d2l.add_to_class(d2l.Trainer)  #@save
-def clip_gradients(self, grad_clip_val, grads):
-    grad_leaves, _ = jax.tree_util.tree_flatten(grads)
-    norm = jnp.sqrt(sum(jnp.vdot(x, x) for x in grad_leaves))
-    clip = lambda grad: jnp.where(norm < grad_clip_val,
-                                  grad, grad * (grad_clip_val / norm))
-    return jax.tree_util.tree_map(clip, grads)
 ```
 
 ## Training
@@ -594,17 +372,10 @@ update the model parameters
 using the clipped gradients.
 
 ```{.python .input}
-%%tab all
 data = d2l.TimeMachine(batch_size=1024, num_steps=32)
-if tab.selected('mxnet', 'pytorch', 'jax'):
-    rnn = RNNScratch(num_inputs=len(data.vocab), num_hiddens=32)
-    model = RNNLMScratch(rnn, vocab_size=len(data.vocab), lr=1)
-    trainer = d2l.Trainer(max_epochs=100, gradient_clip_val=1, num_gpus=1)
-if tab.selected('tensorflow'):
-    with d2l.try_gpu():
-        rnn = RNNScratch(num_inputs=len(data.vocab), num_hiddens=32)
-        model = RNNLMScratch(rnn, vocab_size=len(data.vocab), lr=1)
-    trainer = d2l.Trainer(max_epochs=100, gradient_clip_val=1)
+rnn = RNNScratch(num_inputs=len(data.vocab), num_hiddens=32)
+model = RNNLMScratch(rnn, vocab_size=len(data.vocab), lr=1)
+trainer = d2l.Trainer(max_epochs=100, gradient_clip_val=1, num_gpus=1)
 trainer.fit(model, data)
 ```
 
@@ -642,17 +413,11 @@ each of which will be fed back into the model
 as the input at the next time step.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(RNNLMScratch)  #@save
 def predict(self, prefix, num_preds, vocab, device=None):
     state, outputs = None, [vocab[prefix[0]]]
     for i in range(len(prefix) + num_preds - 1):
-        if tab.selected('mxnet'):
-            X = d2l.tensor([[outputs[-1]]], ctx=device)
-        if tab.selected('pytorch'):
-            X = d2l.tensor([[outputs[-1]]], device=device)
-        if tab.selected('tensorflow'):
-            X = d2l.tensor([[outputs[-1]]])
+        X = d2l.tensor([[outputs[-1]]], device=device)
         embs = self.one_hot(X)
         rnn_outputs, state = self.rnn(embs, state)
         if i < len(prefix) - 1:  # Warm-up period
@@ -663,41 +428,12 @@ def predict(self, prefix, num_preds, vocab, device=None):
     return ''.join([vocab.idx_to_token[i] for i in outputs])
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(RNNLMScratch)  #@save
-def predict(self, prefix, num_preds, vocab, params):
-    state, outputs = None, [vocab[prefix[0]]]
-    for i in range(len(prefix) + num_preds - 1):
-        X = d2l.tensor([[outputs[-1]]])
-        embs = self.one_hot(X)
-        rnn_outputs, state = self.rnn.apply({'params': params['rnn']},
-                                            embs, state)
-        if i < len(prefix) - 1:  # Warm-up period
-            outputs.append(vocab[prefix[i + 1]])
-        else:  # Predict num_preds steps
-            Y = self.apply({'params': params}, rnn_outputs,
-                           method=self.output_layer)
-            outputs.append(int(d2l.reshape(d2l.argmax(Y, axis=2), 1)))
-    return ''.join([vocab.idx_to_token[i] for i in outputs])
-```
 
 In the following, we specify the prefix 
 and have it generate 20 additional characters.
 
 ```{.python .input}
-%%tab mxnet, pytorch
 model.predict('it has', 20, data.vocab, d2l.try_gpu())
-```
-
-```{.python .input}
-%%tab tensorflow
-model.predict('it has', 20, data.vocab)
-```
-
-```{.python .input}
-%%tab jax
-model.predict('it has', 20, data.vocab, trainer.state.params)
 ```
 
 While implementing the above RNN model from scratch is instructive, it is not convenient.
@@ -734,18 +470,5 @@ During training, gradient clipping can mitigate the problem of exploding gradien
 1. Replace the activation function used in this section with ReLU 
    and repeat the experiments in this section. Do we still need gradient clipping? Why?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/336)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/486)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1052)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18014)
-:end_tab:

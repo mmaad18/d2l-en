@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Concise Implementation of Linear Regression
 :label:`sec_linear_concise`
 
@@ -37,36 +32,12 @@ In this section, (**we will show you how to implement
 the linear regression model**) from :numref:`sec_linear_scratch`
 (**concisely by using high-level APIs**) of deep learning frameworks.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import autograd, gluon, init, np, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import numpy as np
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import numpy as np
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
-import optax
 ```
 
 ## Defining the Model
@@ -97,23 +68,7 @@ since each of its inputs is connected
 to each of its outputs
 by means of a matrix--vector multiplication.
 
-:begin_tab:`mxnet`
-In Gluon, the fully connected layer is defined in the `Dense` class.
-Since we only want to generate a single scalar output,
-we set that number to 1.
-It is worth noting that, for convenience,
-Gluon does not require us to specify
-the input shape for each layer.
-Hence we do not need to tell Gluon
-how many inputs go into this linear layer.
-When we first pass data through our model,
-e.g., when we execute `net(X)` later,
-Gluon will automatically infer the number of inputs to each layer and
-thus instantiate the correct model.
-We will describe how this works in more detail later.
-:end_tab:
 
-:begin_tab:`pytorch`
 In PyTorch, the fully connected layer is defined in `Linear` and `LazyLinear` classes (available since version 1.8.0). 
 The latter
 allows users to specify *merely*
@@ -125,136 +80,48 @@ Specifying input shapes is inconvenient and may require nontrivial calculations
 (such as in convolutional layers).
 Thus, for simplicity, we will use such "lazy" layers
 whenever we can. 
-:end_tab:
 
-:begin_tab:`tensorflow`
-In Keras, the fully connected layer is defined in the `Dense` class.
-Since we only want to generate a single scalar output,
-we set that number to 1.
-It is worth noting that, for convenience,
-Keras does not require us to specify
-the input shape for each layer.
-We do not need to tell Keras
-how many inputs go into this linear layer.
-When we first try to pass data through our model,
-e.g., when we execute `net(X)` later,
-Keras will automatically infer
-the number of inputs to each layer.
-We will describe how this works in more detail later.
-:end_tab:
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 class LinearRegression(d2l.Module):  #@save
     """The linear regression model implemented with high-level APIs."""
     def __init__(self, lr):
         super().__init__()
         self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.net = nn.Dense(1)
-            self.net.initialize(init.Normal(sigma=0.01))
-        if tab.selected('tensorflow'):
-            initializer = tf.initializers.RandomNormal(stddev=0.01)
-            self.net = tf.keras.layers.Dense(1, kernel_initializer=initializer)
-        if tab.selected('pytorch'):
-            self.net = nn.LazyLinear(1)
-            self.net.weight.data.normal_(0, 0.01)
-            self.net.bias.data.fill_(0)
+        self.net = nn.LazyLinear(1)
+        self.net.weight.data.normal_(0, 0.01)
+        self.net.bias.data.fill_(0)
 ```
 
-```{.python .input}
-%%tab jax
-class LinearRegression(d2l.Module):  #@save
-    """The linear regression model implemented with high-level APIs."""
-    lr: float
-
-    def setup(self):
-        self.net = nn.Dense(1, kernel_init=nn.initializers.normal(0.01))
-```
 
 In the `forward` method we just invoke the built-in `__call__` method of the predefined layers to compute the outputs.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(LinearRegression)  #@save
 def forward(self, X):
     return self.net(X)
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(LinearRegression)  #@save
-def forward(self, X):
-    return self.net(X)
-```
 
 ## Defining the Loss Function
 
-:begin_tab:`mxnet`
-The `loss` module defines many useful loss functions.
-For speed and convenience, we forgo implementing our own
-and choose the built-in `loss.L2Loss` instead.
-Because the `loss` that it returns is
-the squared error for each example,
-we use `mean`to average the loss across over the minibatch.
-:end_tab:
 
-:begin_tab:`pytorch`
 [**The `MSELoss` class computes the mean squared error (without the $1/2$ factor in :eqref:`eq_mse`).**]
 By default, `MSELoss` returns the average loss over examples.
 It is faster (and easier to use) than implementing our own.
-:end_tab:
 
-:begin_tab:`tensorflow`
-The `MeanSquaredError` class computes the mean squared error (without the $1/2$ factor in :eqref:`eq_mse`).
-By default, it returns the average loss over examples.
-:end_tab:
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(LinearRegression)  #@save
 def loss(self, y_hat, y):
-    if tab.selected('mxnet'):
-        fn = gluon.loss.L2Loss()
-        return fn(y_hat, y).mean()
-    if tab.selected('pytorch'):
-        fn = nn.MSELoss()
-        return fn(y_hat, y)
-    if tab.selected('tensorflow'):
-        fn = tf.keras.losses.MeanSquaredError()
-        return fn(y, y_hat)
+    fn = nn.MSELoss()
+    return fn(y_hat, y)
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(LinearRegression)  #@save
-def loss(self, params, X, y, state):
-    y_hat = state.apply_fn({'params': params}, *X)
-    return d2l.reduce_mean(optax.l2_loss(y_hat, y))
-```
 
 ## Defining the Optimization Algorithm
 
-:begin_tab:`mxnet`
-Minibatch SGD is a standard tool
-for optimizing neural networks
-and thus Gluon supports it alongside a number of
-variations on this algorithm through its `Trainer` class.
-Note that Gluon's `Trainer` class stands
-for the optimization algorithm,
-while the `Trainer` class we created in :numref:`sec_oo-design`
-contains the training method,
-i.e., repeatedly call the optimizer
-to update the model parameters.
-When we instantiate `Trainer`,
-we specify the parameters to optimize over,
-obtainable from our model `net` via `net.collect_params()`,
-the optimization algorithm we wish to use (`sgd`),
-and a dictionary of hyperparameters
-required by our optimization algorithm.
-:end_tab:
 
-:begin_tab:`pytorch`
 Minibatch SGD is a standard tool
 for optimizing neural networks
 and thus PyTorch supports it alongside a number of
@@ -264,28 +131,12 @@ we specify the parameters to optimize over,
 obtainable from our model via `self.parameters()`,
 and the learning rate (`self.lr`)
 required by our optimization algorithm.
-:end_tab:
 
-:begin_tab:`tensorflow`
-Minibatch SGD is a standard tool
-for optimizing neural networks
-and thus Keras supports it alongside a number of
-variations on this algorithm in the `optimizers` module.
-:end_tab:
 
 ```{.python .input}
-%%tab all
 @d2l.add_to_class(LinearRegression)  #@save
 def configure_optimizers(self):
-    if tab.selected('mxnet'):
-        return gluon.Trainer(self.collect_params(),
-                             'sgd', {'learning_rate': self.lr})
-    if tab.selected('pytorch'):
-        return torch.optim.SGD(self.parameters(), self.lr)
-    if tab.selected('tensorflow'):
-        return tf.keras.optimizers.SGD(self.lr)
-    if tab.selected('jax'):
-        return optax.sgd(self.lr)
+    return torch.optim.SGD(self.parameters(), self.lr)
 ```
 
 ## Training
@@ -307,7 +158,6 @@ in :numref:`sec_linear_scratch`,
 to train our model.
 
 ```{.python .input}
-%%tab all
 model = LinearRegression(lr=0.03)
 data = d2l.SyntheticRegressionData(w=d2l.tensor([2, -3.4]), b=4.2)
 trainer = d2l.Trainer(max_epochs=3)
@@ -327,28 +177,12 @@ note that our estimated parameters
 are close to their true counterparts.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(LinearRegression)  #@save
 def get_w_b(self):
-    if tab.selected('mxnet'):
-        return (self.net.weight.data(), self.net.bias.data())
-    if tab.selected('pytorch'):
-        return (self.net.weight.data, self.net.bias.data)
-    if tab.selected('tensorflow'):
-        return (self.get_weights()[0], self.get_weights()[1])
-
+    return (self.net.weight.data, self.net.bias.data)
 w, b = model.get_w_b()
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(LinearRegression)  #@save
-def get_w_b(self, state):
-    net = state.params['net']
-    return net['kernel'], net['bias']
-
-w, b = model.get_w_b(trainer.state)
-```
 
 ```{.python .input}
 print(f'error in estimating w: {data.w - d2l.reshape(w, data.w.shape)}')
@@ -360,11 +194,7 @@ print(f'error in estimating b: {data.b - b}')
 This section contains the first
 implementation of a deep network (in this book)
 to tap into the conveniences afforded
-by modern deep learning frameworks,
-such as MXNet :cite:`Chen.Li.Li.ea.2015`, 
-JAX :cite:`Frostig.Johnson.Leary.2018`, 
-PyTorch :cite:`Paszke.Gross.Massa.ea.2019`, 
-and Tensorflow :cite:`Abadi.Barham.Chen.ea.2016`.
+by PyTorch :cite:`Paszke.Gross.Massa.ea.2019`.
 We used framework defaults for loading data, defining a layer,
 a loss function, an optimizer and a training loop.
 Whenever the framework provides all necessary features,
@@ -379,20 +209,7 @@ who wish to live on the leading edge of model development,
 where you will be inventing new components
 that cannot possibly exist in any current library.
 
-:begin_tab:`mxnet`
-In Gluon, the `data` module provides tools for data processing,
-the `nn` module defines a large number of neural network layers,
-and the `loss` module defines many common loss functions.
-Moreover, the `initializer` gives access
-to many choices for parameter initialization.
-Conveniently for the user,
-dimensionality and storage are automatically inferred.
-A consequence of this lazy initialization is that
-you must not attempt to access parameters
-before they have been instantiated (and initialized).
-:end_tab:
 
-:begin_tab:`pytorch`
 In PyTorch, the `data` module provides tools for data processing,
 the `nn` module defines a large number of neural network layers and common loss functions.
 We can initialize the parameters by replacing their values
@@ -402,15 +219,7 @@ While this is trivial for now, it can have significant knock-on effects
 when we want to design complex networks with many layers.
 Careful considerations of how to parametrize these networks
 is needed to allow portability.
-:end_tab:
 
-:begin_tab:`tensorflow`
-In TensorFlow, the `data` module provides tools for data processing,
-the `keras` module defines a large number of neural network layers and common loss functions.
-Moreover, the `initializers` module provides various methods for model parameter initialization.
-Dimensionality and storage for networks are automatically inferred
-(but be careful not to attempt to access parameters before they have been initialized).
-:end_tab:
 
 ## Exercises
 
@@ -425,19 +234,4 @@ Dimensionality and storage for networks are automatically inferred
     1. Plot the estimation error for $\hat{\mathbf{w}} - \mathbf{w}$ and $\hat{b} - b$ as a function of the amount of data. Hint: increase the amount of data logarithmically rather than linearly, i.e., 5, 10, 20, 50, ..., 10,000 rather than 1000, 2000, ..., 10,000.
     2. Why is the suggestion in the hint appropriate?
 
-
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/44)
-:end_tab:
-
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/45)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/204)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17977)
-:end_tab:

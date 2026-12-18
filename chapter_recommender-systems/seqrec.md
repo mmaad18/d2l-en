@@ -21,13 +21,13 @@ $$
 \mathbf{o}'= \textrm{VConv}(\mathbf{E}^{(u, t)}, \mathbf{G}) ,
 $$
 
-where $\mathbf{o} \in \mathbb{R}^d$ is the output of horizontal convolutional network and $\mathbf{o}' \in \mathbb{R}^{kd'}$ is the output of vertical convolutional network. For simplicity, we omit the details of convolution and pool operations. They are concatenated and fed into a fully connected neural network layer to get more high-level representations.
+For each of the $L$ filter heights we take the maximum over time for each of the $d$ horizontal filters. Concatenating these values gives $\mathbf{o} \in \mathbb{R}^{Ld}$. Each vertical filter spans the full history and produces $k$ values, giving $\mathbf{o}' \in \mathbb{R}^{kd'}$. We concatenate the two outputs and feed them into a fully connected layer.
 
 $$
 \mathbf{z} = \phi(\mathbf{W}[\mathbf{o}, \mathbf{o}']^\top + \mathbf{b}),
 $$
 
-where $\mathbf{W} \in \mathbb{R}^{k \times (d + kd')}$ is the weight matrix and $\mathbf{b} \in \mathbb{R}^k$ is the bias. The learned vector $\mathbf{z} \in \mathbb{R}^k$ is the representation of user's short-term intent.
+where $\mathbf{W} \in \mathbb{R}^{k \times (Ld + kd')}$ is the weight matrix and $\mathbf{b} \in \mathbb{R}^k$ is the bias. The learned vector $\mathbf{z} \in \mathbb{R}^k$ is the representation of the user's short-term intent.
 
 At last, the prediction function combines users' short-term and general taste together, which is defined as:
 
@@ -43,66 +43,47 @@ The model can be learned with BPR or Hinge loss. The architecture of Caser is sh
 
 We first import the required libraries.
 
-```{.python .input  n=3}
-#@tab mxnet
-from d2l import mxnet as d2l
-from mxnet import gluon, np, npx
-from mxnet.gluon import nn
-import mxnet as mx
-import random
-
-npx.set_np()
+```{.python .input}
+import torch
+from torch import nn
+from d2l import torch as d2l
 ```
 
 ## Model Implementation
-The following code implements the Caser model. It consists of a vertical convolutional layer, a horizontal convolutional layer, and a full-connected layer.
+We add a channel dimension to the sequence embeddings to give `Conv2d` inputs of shape `(batch_size, 1, L, num_factors)`. During training we score a single target per sequence. During evaluation we broadcast the same representation over all candidate items, so the convolutions run only once per user.
 
-```{.python .input  n=4}
-#@tab mxnet
-class Caser(nn.Block):
+```{.python .input}
+class Caser(nn.Module):
     def __init__(self, num_factors, num_users, num_items, L=5, d=16,
-                 d_prime=4, drop_ratio=0.05, **kwargs):
-        super(Caser, self).__init__(**kwargs)
+                 d_prime=4, drop_ratio=0.05):
+        super().__init__()
         self.P = nn.Embedding(num_users, num_factors)
-        self.Q = nn.Embedding(num_items, num_factors)
-        self.d_prime, self.d = d_prime, d
-        # Vertical convolution layer
-        self.conv_v = nn.Conv2D(d_prime, (L, 1), in_channels=1)
-        # Horizontal convolution layer
-        h = [i + 1 for i in range(L)]
-        self.conv_h, self.max_pool = nn.Sequential(), nn.Sequential()
-        for i in h:
-            self.conv_h.add(nn.Conv2D(d, (i, num_factors), in_channels=1))
-            self.max_pool.add(nn.MaxPool1D(L - i + 1))
-        # Fully connected layer
-        self.fc1_dim_v, self.fc1_dim_h = d_prime * num_factors, d * len(h)
-        self.fc = nn.Dense(in_units=d_prime * num_factors + d * L,
-                           activation='relu', units=num_factors)
+        self.Q = nn.Embedding(num_items + 1, num_factors,
+                              padding_idx=num_items)
+        self.conv_v = nn.Conv2d(1, d_prime, (L, 1)) if d_prime else None
+        self.conv_h = nn.ModuleList()
+        if d:
+            for h in range(1, L + 1):
+                self.conv_h.append(nn.Conv2d(1, d, (h, num_factors)))
+        self.fc = nn.Linear(d_prime * num_factors + d * L, num_factors)
         self.Q_prime = nn.Embedding(num_items, num_factors * 2)
         self.b = nn.Embedding(num_items, 1)
         self.dropout = nn.Dropout(drop_ratio)
 
     def forward(self, user_id, seq, item_id):
-        item_embs = np.expand_dims(self.Q(seq), 1)
-        user_emb = self.P(user_id)
-        out, out_h, out_v, out_hs = None, None, None, []
-        if self.d_prime:
-            out_v = self.conv_v(item_embs)
-            out_v = out_v.reshape(out_v.shape[0], self.fc1_dim_v)
-        if self.d:
-            for conv, maxp in zip(self.conv_h, self.max_pool):
-                conv_out = np.squeeze(npx.relu(conv(item_embs)), axis=3)
-                t = maxp(conv_out)
-                pool_out = np.squeeze(t, axis=2)
-                out_hs.append(pool_out)
-            out_h = np.concatenate(out_hs, axis=1)
-        out = np.concatenate([out_v, out_h], axis=1)
-        z = self.fc(self.dropout(out))
-        x = np.concatenate([z, user_emb], axis=1)
-        q_prime_i = np.squeeze(self.Q_prime(item_id))
-        b = np.squeeze(self.b(item_id))
-        res = (x * q_prime_i).sum(1) + b
-        return res
+        item_embs = self.Q(seq).unsqueeze(1)
+        outputs = []
+        if self.conv_v is not None:
+            outputs.append(self.conv_v(item_embs).flatten(1))
+        for conv in self.conv_h:
+            features = torch.relu(conv(item_embs)).squeeze(-1)
+            outputs.append(features.max(dim=2).values)
+        z = torch.relu(self.fc(self.dropout(torch.cat(outputs, dim=1))))
+        x = torch.cat([z, self.P(user_id)], dim=1)
+        if item_id.ndim == 2:  # A list of items per user
+            x = x.unsqueeze(1)
+        bias = self.b(item_id).squeeze(-1)
+        return (x * self.Q_prime(item_id)).sum(-1) + bias
 ```
 
 ## Sequential Dataset with Negative Sampling
@@ -110,101 +91,70 @@ To process the sequential interaction data, we need to reimplement the `Dataset`
 
 ![Illustration of the data generation process](../img/rec-seq-data.svg)
 
-```{.python .input  n=5}
-#@tab mxnet
-class SeqDataset(gluon.data.Dataset):
+We reuse the negative sampler from `PRDataset`. For each user we slide a window of length $L+1$ over the chronological training history. The last $L$ training items also form the context for predicting the held-out test item. For short histories we pad on the left with a separate index, `num_items`, so that item 0 remains a valid movie.
+
+```{.python .input}
+class SeqDataset(d2l.PRDataset):
     def __init__(self, user_ids, item_ids, L, num_users, num_items,
                  candidates):
-        user_ids, item_ids = np.array(user_ids), np.array(item_ids)
-        sort_idx = np.array(sorted(range(len(user_ids)),
-                                   key=lambda k: user_ids[k]))
-        u_ids, i_ids = user_ids[sort_idx], item_ids[sort_idx]
-        temp, u_ids, self.cand = {}, u_ids.asnumpy(), candidates
-        self.all_items = set([i for i in range(num_items)])
-        [temp.setdefault(u_ids[i], []).append(i) for i, _ in enumerate(u_ids)]
-        temp = sorted(temp.items(), key=lambda x: x[0])
-        u_ids = np.array([i[0] for i in temp])
-        idx = np.array([i[1][0] for i in temp])
-        self.ns = ns = int(sum([c - L if c >= L + 1 else 1 for c
-                                in np.array([len(i[1]) for i in temp])]))
-        self.seq_items = np.zeros((ns, L))
-        self.seq_users = np.zeros(ns, dtype='int32')
-        self.seq_tgt = np.zeros((ns, 1))
-        self.test_seq = np.zeros((num_users, L))
-        test_users, _uid = np.empty(num_users), None
-        for i, (uid, i_seq) in enumerate(self._seq(u_ids, i_ids, idx, L + 1)):
-            if uid != _uid:
-                self.test_seq[uid][:] = i_seq[-L:]
-                test_users[uid], _uid = uid, uid
-            self.seq_tgt[i][:] = i_seq[-1:]
-            self.seq_items[i][:], self.seq_users[i] = i_seq[:L], uid
-
-    def _win(self, tensor, window_size, step_size=1):
-        if len(tensor) - window_size >= 0:
-            for i in range(len(tensor), 0, - step_size):
-                if i - window_size >= 0:
-                    yield tensor[i - window_size:i]
-                else:
-                    break
-        else:
-            yield tensor
-
-    def _seq(self, u_ids, i_ids, idx, max_len):
-        for i in range(len(idx)):
-            stop_idx = None if i >= len(idx) - 1 else int(idx[i + 1])
-            for s in self._win(i_ids[int(idx[i]):stop_idx], max_len):
-                yield (int(u_ids[i]), s)
-
-    def __len__(self):
-        return self.ns
+        histories = [[] for _ in range(num_users)]
+        for user, item in zip(user_ids, item_ids):
+            histories[user].append(item)
+        users, sequences, targets = [], [], []
+        self.test_seq = torch.full((num_users, L), num_items, dtype=torch.long)
+        for user, history in enumerate(histories):
+            if not history:
+                continue
+            padding = [num_items] * max(0, L + 1 - len(history))
+            history = padding + history
+            self.test_seq[user] = torch.tensor(history[-L:])
+            for t in range(len(history) - 1, L - 1, -1):
+                users.append(user)
+                sequences.append(history[t-L:t])
+                targets.append(history[t])
+        self.seq_items = torch.tensor(sequences, dtype=torch.long)
+        super().__init__(users, targets, candidates, num_items)
 
     def __getitem__(self, idx):
-        neg = list(self.all_items - set(self.cand[int(self.seq_users[idx])]))
-        i = random.randint(0, len(neg) - 1)
-        return (self.seq_users[idx], self.seq_items[idx], self.seq_tgt[idx],
-                neg[i])
+        user, pos, neg = super().__getitem__(idx)
+        return user, self.seq_items[idx], pos, neg
 ```
 
 ## Load the MovieLens 100K dataset
 
 Afterwards, we read and split the MovieLens 100K dataset in sequence-aware mode and load the training data with sequential dataloader implemented above.
 
-```{.python .input  n=6}
-#@tab mxnet
-TARGET_NUM, L, batch_size = 1, 5, 4096
+```{.python .input}
+L, batch_size = 5, 4096
 df, num_users, num_items = d2l.read_data_ml100k()
 train_data, test_data = d2l.split_data_ml100k(df, num_users, num_items,
                                               'seq-aware')
-users_train, items_train, ratings_train, candidates = d2l.load_data_ml100k(
+users_train, items_train, _, candidates = d2l.load_data_ml100k(
     train_data, num_users, num_items, feedback="implicit")
-users_test, items_test, ratings_test, test_iter = d2l.load_data_ml100k(
+_, _, _, test_iter = d2l.load_data_ml100k(
     test_data, num_users, num_items, feedback="implicit")
 train_seq_data = SeqDataset(users_train, items_train, L, num_users,
                             num_items, candidates)
-train_iter = gluon.data.DataLoader(train_seq_data, batch_size, True,
-                                   last_batch="rollover",
-                                   num_workers=d2l.get_dataloader_workers())
+train_iter = torch.utils.data.DataLoader(train_seq_data, batch_size,
+                                         shuffle=True)
 test_seq_iter = train_seq_data.test_seq
 train_seq_data[0]
 ```
 
-The training data structure is shown above. The first element is the user identity, the next list indicates the last five items this user liked, and the last element is the item this user liked after the five items.
+The four elements are the user index, the five previous items, the next observed item, and a sampled negative item.
 
 ## Train the Model
-Now, let's train the model. We use the same setting as NeuMF, including learning rate, optimizer, and $k$, in the last section so that the results are comparable.
+Now, let's train the model. As for NeuMF, we use Adam, $k=10$, and the BPR loss. Here we set the learning rate to 0.04 and train for eight epochs.
 
-```{.python .input  n=7}
-#@tab mxnet
-devices = d2l.try_all_gpus()
-net = Caser(10, num_users, num_items, L)
-net.initialize(ctx=devices, force_reinit=True, init=mx.init.Normal(0.01))
-lr, num_epochs, wd, optimizer = 0.04, 8, 1e-5, 'adam'
+```{.python .input}
+devices = d2l.try_all_gpus() or [d2l.cpu()]
+net = Caser(10, num_users, num_items, L).apply(d2l.init_recsys).to(devices[0])
+lr, num_epochs, wd = 0.04, 8, 1e-5
 loss = d2l.BPRLoss()
-trainer = gluon.Trainer(net.collect_params(), optimizer,
-                        {"learning_rate": lr, 'wd': wd})
-
-# Running takes > 1h (pending fix from MXNet)
-# d2l.train_ranking(net, train_iter, test_iter, loss, trainer, test_seq_iter, num_users, num_items, num_epochs, devices, d2l.evaluate_ranking, candidates, eval_step=1)
+trainer = torch.optim.Adam(net.parameters(), lr=lr, weight_decay=wd)
+d2l.train_ranking(net, train_iter, test_iter, loss, trainer, test_seq_iter,
+                  num_users, num_items, num_epochs, devices,
+                  d2l.evaluate_ranking, candidates)
 ```
 
 ## Summary
@@ -218,6 +168,4 @@ trainer = gluon.Trainer(net.collect_params(), optimizer,
 * Apart from the sequence-aware recommendation task we introduced above, there is another type of sequence-aware recommendation task called session-based recommendation :cite:`Hidasi.Karatzoglou.Baltrunas.ea.2015`. Can you explain the differences between these two tasks?
 
 
-:begin_tab:`mxnet`
 [Discussions](https://discuss.d2l.ai/t/404)
-:end_tab:

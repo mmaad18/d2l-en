@@ -1,9 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(["pytorch"])
-#required_libs("setuptools==66", "wheel==0.38.4", "gym==0.21.0")
-```
-
 # Value Iteration
 :label:`sec_valueiter`
 
@@ -102,9 +96,8 @@ The algorithm for computing the action-value function $Q^\pi(s, a)$ of a policy 
 We next show how to implement Value Iteration for a navigation problem called FrozenLake from [Open AI Gym](https://gym.openai.com). We first need to setup the enviroment as shown in the following code.
 
 ```{.python .input}
-%%tab all
-
 %matplotlib inline
+import gym  # Provides the FrozenLake environment used by d2l.make_env
 import numpy as np
 import random
 from d2l import torch as d2l
@@ -124,8 +117,6 @@ In the FrozenLake environment, the robot moves on a $4 \times 4$ grid (these are
 The following function implements Value Iteration, where `env_info` contains MDP and environment related information and `gamma` is the discount factor:
 
 ```{.python .input}
-%%tab all
-
 def value_iteration(env_info, gamma, num_iters):
     env_desc = env_info['desc']  # 2D array shows what each item means
     prob_idx = env_info['trans_prob_idx']
@@ -171,6 +162,4 @@ The main idea behind the Value Iteration algorithm is to use the principle of dy
 1. Run the Value Iteration algorithm again with $\gamma$ (i.e. "gamma" in the above code) when it equals to $0$, $0.5$, and $1$ and analyze its results. 
 1. How does the value of $\gamma$ affect the number of iterations taken by Value Iteration to converge? What happens when $\gamma=1$?
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12005)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Pooling
 :label:`sec_pooling`
 
@@ -38,28 +33,13 @@ which serve the dual purposes of
 mitigating the sensitivity of convolutional layers to location
 and of spatially downsampling representations.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
 ```
 
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
-```
 
 ## Maximum Pooling and Average Pooling
 
@@ -130,7 +110,6 @@ However, no kernel is needed, computing the output
 as either the maximum or the average of each region in the input.
 
 ```{.python .input}
-%%tab mxnet, pytorch
 def pool2d(X, pool_size, mode='max'):
     p_h, p_w = pool_size
     Y = d2l.zeros((X.shape[0] - p_h + 1, X.shape[1] - p_w + 1))
@@ -143,40 +122,9 @@ def pool2d(X, pool_size, mode='max'):
     return Y
 ```
 
-```{.python .input}
-%%tab jax
-def pool2d(X, pool_size, mode='max'):
-    p_h, p_w = pool_size
-    Y = jnp.zeros((X.shape[0] - p_h + 1, X.shape[1] - p_w + 1))
-    for i in range(Y.shape[0]):
-        for j in range(Y.shape[1]):
-            if mode == 'max':
-                Y = Y.at[i, j].set(X[i: i + p_h, j: j + p_w].max())
-            elif mode == 'avg':
-                Y = Y.at[i, j].set(X[i: i + p_h, j: j + p_w].mean())
-    return Y
-```
-
-```{.python .input}
-%%tab tensorflow
-import tensorflow as tf
-
-def pool2d(X, pool_size, mode='max'):
-    p_h, p_w = pool_size
-    Y = tf.Variable(tf.zeros((X.shape[0] - p_h + 1, X.shape[1] - p_w +1)))
-    for i in range(Y.shape[0]):
-        for j in range(Y.shape[1]):
-            if mode == 'max':
-                Y[i, j].assign(tf.reduce_max(X[i: i + p_h, j: j + p_w]))
-            elif mode =='avg':
-                Y[i, j].assign(tf.reduce_mean(X[i: i + p_h, j: j + p_w]))
-    return Y
-```
-
 We can construct the input tensor `X` in :numref:`fig_pooling` to [**validate the output of the two-dimensional max-pooling layer**].
 
 ```{.python .input}
-%%tab all
 X = d2l.tensor([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0], [6.0, 7.0, 8.0]])
 pool2d(X, (2, 2))
 ```
@@ -184,7 +132,6 @@ pool2d(X, (2, 2))
 Also, we can experiment with (**the average pooling layer**).
 
 ```{.python .input}
-%%tab all
 pool2d(X, (2, 2), 'avg')
 ```
 
@@ -199,111 +146,37 @@ in pooling layers via the built-in two-dimensional max-pooling layer from the de
 We first construct an input tensor `X` whose shape has four dimensions,
 where the number of examples (batch size) and number of channels are both 1.
 
-:begin_tab:`tensorflow`
-Note that unlike other frameworks, TensorFlow
-prefers and is optimized for *channels-last* input.
-:end_tab:
 
 ```{.python .input}
-%%tab mxnet, pytorch
 X = d2l.reshape(d2l.arange(16, dtype=d2l.float32), (1, 1, 4, 4))
 X
 ```
 
-```{.python .input}
-%%tab tensorflow, jax
-X = d2l.reshape(d2l.arange(16, dtype=d2l.float32), (1, 4, 4, 1))
-X
-```
 
 Since pooling aggregates information from an area, (**deep learning frameworks default to matching pooling window sizes and stride.**) For instance, if we use a pooling window of shape `(3, 3)`
 we get a stride shape of `(3, 3)` by default.
 
-```{.python .input}
-%%tab mxnet
-pool2d = nn.MaxPool2D(3)
-# Pooling has no model parameters, hence it needs no initialization
-pool2d(X)
-```
 
 ```{.python .input}
-%%tab pytorch
 pool2d = nn.MaxPool2d(3)
 # Pooling has no model parameters, hence it needs no initialization
 pool2d(X)
 ```
 
-```{.python .input}
-%%tab tensorflow
-pool2d = tf.keras.layers.MaxPool2D(pool_size=[3, 3])
-# Pooling has no model parameters, hence it needs no initialization
-pool2d(X)
-```
-
-```{.python .input}
-%%tab jax
-# Pooling has no model parameters, hence it needs no initialization
-nn.max_pool(X, window_shape=(3, 3), strides=(3, 3))
-```
-
 Needless to say, [**the stride and padding can be manually specified**] to override framework defaults if required.
 
-```{.python .input}
-%%tab mxnet
-pool2d = nn.MaxPool2D(3, padding=1, strides=2)
-pool2d(X)
-```
 
 ```{.python .input}
-%%tab pytorch
 pool2d = nn.MaxPool2d(3, padding=1, stride=2)
 pool2d(X)
 ```
 
-```{.python .input}
-%%tab tensorflow
-paddings = tf.constant([[0, 0], [1,0], [1,0], [0,0]])
-X_padded = tf.pad(X, paddings, "CONSTANT")
-pool2d = tf.keras.layers.MaxPool2D(pool_size=[3, 3], padding='valid',
-                                   strides=2)
-pool2d(X_padded)
-```
-
-```{.python .input}
-%%tab jax
-X_padded = jnp.pad(X, ((0, 0), (1, 0), (1, 0), (0, 0)), mode='constant')
-nn.max_pool(X_padded, window_shape=(3, 3), padding='VALID', strides=(2, 2))
-```
-
 Of course, we can specify an arbitrary rectangular pooling window with arbitrary height and width respectively, as the example below shows.
 
-```{.python .input}
-%%tab mxnet
-pool2d = nn.MaxPool2D((2, 3), padding=(0, 1), strides=(2, 3))
-pool2d(X)
-```
 
 ```{.python .input}
-%%tab pytorch
 pool2d = nn.MaxPool2d((2, 3), stride=(2, 3), padding=(0, 1))
 pool2d(X)
-```
-
-```{.python .input}
-%%tab tensorflow
-paddings = tf.constant([[0, 0], [0, 0], [1, 1], [0, 0]])
-X_padded = tf.pad(X, paddings, "CONSTANT")
-
-pool2d = tf.keras.layers.MaxPool2D(pool_size=[2, 3], padding='valid',
-                                   strides=(2, 3))
-pool2d(X_padded)
-```
-
-```{.python .input}
-%%tab jax
-
-X_padded = jnp.pad(X, ((0, 0), (0, 0), (1, 1), (0, 0)), mode='constant')
-nn.max_pool(X_padded, window_shape=(2, 3), strides=(2, 3), padding='VALID')
 ```
 
 ## Multiple Channels
@@ -317,60 +190,20 @@ is the same as the number of input channels.
 Below, we will concatenate tensors `X` and `X + 1`
 on the channel dimension to construct an input with two channels.
 
-:begin_tab:`tensorflow`
-Note that this will require a
-concatenation along the last dimension for TensorFlow due to the channels-last syntax.
-:end_tab:
 
 ```{.python .input}
-%%tab mxnet, pytorch
 X = d2l.concat((X, X + 1), 1)
 X
 ```
 
-```{.python .input}
-%%tab tensorflow, jax
-# Concatenate along `dim=3` due to channels-last syntax
-X = d2l.concat([X, X + 1], 3)
-X
-```
 
 As we can see, the number of output channels is still two after pooling.
 
-```{.python .input}
-%%tab mxnet
-pool2d = nn.MaxPool2D(3, padding=1, strides=2)
-pool2d(X)
-```
 
 ```{.python .input}
-%%tab pytorch
 pool2d = nn.MaxPool2d(3, padding=1, stride=2)
 pool2d(X)
 ```
-
-```{.python .input}
-%%tab tensorflow
-paddings = tf.constant([[0, 0], [1,0], [1,0], [0,0]])
-X_padded = tf.pad(X, paddings, "CONSTANT")
-pool2d = tf.keras.layers.MaxPool2D(pool_size=[3, 3], padding='valid',
-                                   strides=2)
-pool2d(X_padded)
-
-```
-
-```{.python .input}
-%%tab jax
-X_padded = jnp.pad(X, ((0, 0), (1, 0), (1, 0), (0, 0)), mode='constant')
-nn.max_pool(X_padded, window_shape=(3, 3), padding='VALID', strides=(2, 2))
-```
-
-:begin_tab:`tensorflow`
-Note that the output for the TensorFlow pooling appears at first glance to be different, however
-numerically the same results are presented as MXNet and PyTorch.
-The difference lies in the dimensionality, and reading the
-output vertically yields the same output as the other implementations.
-:end_tab:
 
 ## Summary
 
@@ -392,19 +225,5 @@ Note that there are many more ways of reducing resolution beyond pooling. For in
 1. Do we need a separate minimum pooling layer? Can you replace it with another operation?
 1. We could use the softmax operation for pooling. Why might it not be so popular?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/71)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/72)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/274)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17999)
-:end_tab:
-

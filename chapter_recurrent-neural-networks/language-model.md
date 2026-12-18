@@ -22,34 +22,9 @@ which is easily resolved through a language model that rejects the second transl
 Likewise, in a document summarization algorithm
 it is worthwhile knowing that "dog bites man" is much more frequent than "man bites dog", or that "I want to eat grandma" is a rather disturbing statement, whereas "I want to eat, grandma" is much more benign.
 
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
-```{.python .input  n=2}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-npx.set_np()
-```
-
 ```{.python .input  n=3}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
-```
-
-```{.python .input  n=4}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from jax import numpy as jnp
 ```
 
 ## Learning Language Models
@@ -88,8 +63,6 @@ the previous few words.
 Note that
 such probabilities are
 language model parameters.
-
-
 
 ### Word Frequency
 
@@ -263,7 +236,6 @@ is $\mathbf x_{t+1}$ with length $n$.
 :numref:`fig_lang_model_data` shows an example of obtaining five pairs of input sequences and target sequences with $n=5$ and $d=2$.
 
 ```{.python .input  n=5}
-%%tab all
 @d2l.add_to_class(d2l.TimeMachine)  #@save
 def __init__(self, batch_size, num_steps, num_train=10000, num_val=5000):
     super(d2l.TimeMachine, self).__init__()
@@ -283,7 +255,6 @@ The argument `batch_size` specifies the number of subsequence examples in each m
 and `num_steps` is the subsequence length in tokens.
 
 ```{.python .input  n=6}
-%%tab all
 @d2l.add_to_class(d2l.TimeMachine)  #@save
 def get_dataloader(self, train):
     idx = slice(0, self.num_train) if train else slice(
@@ -298,7 +269,6 @@ by shifting the input sequences
 by one token.
 
 ```{.python .input  n=7}
-%%tab all
 data = d2l.TimeMachine(batch_size=2, num_steps=10)
 for X, Y in data.train_dataloader():
     print('X:', X, '\nY:', Y)
@@ -325,18 +295,5 @@ large language models form the basis of state-of-the-art systems across diverse 
     1. What would you have to do to make things even more uniform? 
 1. If we want a sequence example to be a complete sentence, what kind of problem does this introduce in minibatch sampling? How can we fix it?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/117)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/118)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1049)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18012)
-:end_tab:

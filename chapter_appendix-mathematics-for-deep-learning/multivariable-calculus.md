@@ -68,29 +68,8 @@ $$
 
 We can test this in code to see how good the approximation is.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from IPython import display
-from mpl_toolkits import mplot3d
-from mxnet import autograd, np, npx
-npx.set_np()
-
-def f(x, y):
-    return np.log(np.exp(x) + np.exp(y))
-def grad_f(x, y):
-    return np.array([np.exp(x) / (np.exp(x) + np.exp(y)),
-                     np.exp(y) / (np.exp(x) + np.exp(y))])
-
-epsilon = np.array([0.01, -0.03])
-grad_approx = f(0, np.log(2)) + epsilon.dot(grad_f(0, np.log(2)))
-true_value = f(0 + epsilon[0], np.log(2) + epsilon[1])
-f'approximation: {grad_approx}, true Value: {true_value}'
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 from IPython import display
@@ -113,29 +92,6 @@ true_value = f(torch.tensor([0.]) + epsilon[0], torch.log(
 f'approximation: {grad_approx}, true Value: {true_value}'
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-from IPython import display
-from mpl_toolkits import mplot3d
-import tensorflow as tf
-import numpy as np
-
-def f(x, y):
-    return tf.math.log(tf.exp(x) + tf.exp(y))
-def grad_f(x, y):
-    return tf.constant([(tf.exp(x) / (tf.exp(x) + tf.exp(y))).numpy(),
-                        (tf.exp(y) / (tf.exp(x) + tf.exp(y))).numpy()])
-
-epsilon = tf.constant([0.01, -0.03])
-grad_approx = f(tf.constant([0.]), tf.math.log(
-    tf.constant([2.]))) + tf.tensordot(
-    epsilon, grad_f(tf.constant([0.]), tf.math.log(tf.constant(2.))), axes=1)
-true_value = f(tf.constant([0.]) + epsilon[0], tf.math.log(
-    tf.constant([2.])) + epsilon[1])
-f'approximation: {grad_approx}, true Value: {true_value}'
-```
 
 ## Geometry of Gradients and Gradient Descent
 Consider the expression from :eqref:`eq_nabla_use` again:
@@ -197,29 +153,14 @@ $$
 
 The only possible location of minima are at $x = -1, 0, 2$, where the function takes the values $-5,0, -32$ respectively, and thus we can conclude that we minimize our function when $x = 2$.  A quick plot confirms this.
 
-```{.python .input}
-#@tab mxnet
-x = np.arange(-2, 3, 0.01)
-f = (3 * x**4) - (4 * x**3) - (12 * x**2)
-
-d2l.plot(x, f, 'x', 'f(x)')
-```
 
 ```{.python .input}
-#@tab pytorch
 x = torch.arange(-2, 3, 0.01)
 f = (3 * x**4) - (4 * x**3) - (12 * x**2)
 
 d2l.plot(x, f, 'x', 'f(x)')
 ```
 
-```{.python .input}
-#@tab tensorflow
-x = tf.range(-2, 3, 0.01)
-f = (3 * x**4) - (4 * x**3) - (12 * x**2)
-
-d2l.plot(x, f, 'x', 'f(x)')
-```
 
 This highlights an important fact to know when working either theoretically or numerically: the only possible points where we can minimize (or maximize) a function will have gradient equal to zero, however, not every point with gradient zero is the true *global* minimum (or maximum).
 
@@ -320,7 +261,6 @@ $$
 If we write this out into code this becomes a fairly manageable expression.
 
 ```{.python .input}
-#@tab all
 # Compute the value of the function from inputs to outputs
 w, x, y, z = -1, 0, -2, 1
 a, b = (w + x + y + z)**2, (w + x - y - z)**2
@@ -364,7 +304,6 @@ $$
 and then keeping track of how $f$ changes when we change *any* node in the entire network.  Let's implement it.
 
 ```{.python .input}
-#@tab all
 # Compute the value of the function from inputs to outputs
 w, x, y, z = -1, 0, -2, 1
 a, b = (w + x + y + z)**2, (w + x - y - z)**2
@@ -400,34 +339,9 @@ This is precisely what every deep learning algorithm implements to allow the com
 
 To see how to encapsulated this, let's take a quick look at this example.
 
-```{.python .input}
-#@tab mxnet
-# Initialize as ndarrays, then attach gradients
-w, x, y, z = np.array(-1), np.array(0), np.array(-2), np.array(1)
-
-w.attach_grad()
-x.attach_grad()
-y.attach_grad()
-z.attach_grad()
-
-# Do the computation like usual, tracking gradients
-with autograd.record():
-    a, b = (w + x + y + z)**2, (w + x - y - z)**2
-    u, v = (a + b)**2, (a - b)**2
-    f = (u + v)**2
-
-# Execute backward pass
-f.backward()
-
-print(f'df/dw at {w}, {x}, {y}, {z} is {w.grad}')
-print(f'df/dx at {w}, {x}, {y}, {z} is {x.grad}')
-print(f'df/dy at {w}, {x}, {y}, {z} is {y.grad}')
-print(f'df/dz at {w}, {x}, {y}, {z} is {z.grad}')
-```
 
 ```{.python .input}
-#@tab pytorch
-# Initialize as ndarrays, then attach gradients
+# Create tensors with gradient tracking enabled
 w = torch.tensor([-1.], requires_grad=True)
 x = torch.tensor([0.], requires_grad=True)
 y = torch.tensor([-2.], requires_grad=True)
@@ -450,34 +364,6 @@ print(f'df/dz at {w.data.item()}, {x.data.item()}, {y.data.item()}, '
       f'{z.data.item()} is {z.grad.data.item()}')
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Initialize as ndarrays, then attach gradients
-w = tf.Variable(tf.constant([-1.]))
-x = tf.Variable(tf.constant([0.]))
-y = tf.Variable(tf.constant([-2.]))
-z = tf.Variable(tf.constant([1.]))
-# Do the computation like usual, tracking gradients
-with tf.GradientTape(persistent=True) as t:
-    a, b = (w + x + y + z)**2, (w + x - y - z)**2
-    u, v = (a + b)**2, (a - b)**2
-    f = (u + v)**2
-
-# Execute backward pass
-w_grad = t.gradient(f, w).numpy()
-x_grad = t.gradient(f, x).numpy()
-y_grad = t.gradient(f, y).numpy()
-z_grad = t.gradient(f, z).numpy()
-
-print(f'df/dw at {w.numpy()}, {x.numpy()}, {y.numpy()}, '
-      f'{z.numpy()} is {w_grad}')
-print(f'df/dx at {w.numpy()}, {x.numpy()}, {y.numpy()}, '
-      f'{z.numpy()} is {x_grad}')
-print(f'df/dy at {w.numpy()}, {x.numpy()}, {y.numpy()}, '
-      f'{z.numpy()} is {y_grad}')
-print(f'df/dz at {w.numpy()}, {x.numpy()}, {y.numpy()}, '
-      f'{z.numpy()} is {z_grad}')
-```
 
 All of what we did above can be done automatically by calling `f.backwards()`.
 
@@ -545,33 +431,8 @@ $$
 f(x, y) \approx e^{-1}\left(-1 - (x+1) +(x+1)^2+y^2\right).
 $$
 
-```{.python .input}
-#@tab mxnet
-# Construct grid and compute function
-x, y = np.meshgrid(np.linspace(-2, 2, 101),
-                   np.linspace(-2, 2, 101), indexing='ij')
-z = x*np.exp(- x**2 - y**2)
-
-# Compute approximating quadratic with gradient and Hessian at (1, 0)
-w = np.exp(-1)*(-1 - (x + 1) + (x + 1)**2 + y**2)
-
-# Plot function
-ax = d2l.plt.figure().add_subplot(111, projection='3d')
-ax.plot_wireframe(x.asnumpy(), y.asnumpy(), z.asnumpy(),
-                  **{'rstride': 10, 'cstride': 10})
-ax.plot_wireframe(x.asnumpy(), y.asnumpy(), w.asnumpy(),
-                  **{'rstride': 10, 'cstride': 10}, color='purple')
-d2l.plt.xlabel('x')
-d2l.plt.ylabel('y')
-d2l.set_figsize()
-ax.set_xlim(-2, 2)
-ax.set_ylim(-2, 2)
-ax.set_zlim(-1, 1)
-ax.dist = 12
-```
 
 ```{.python .input}
-#@tab pytorch
 # Construct grid and compute function
 x, y = torch.meshgrid(torch.linspace(-2, 2, 101),
                    torch.linspace(-2, 2, 101))
@@ -596,31 +457,6 @@ ax.set_zlim(-1, 1)
 ax.dist = 12
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Construct grid and compute function
-x, y = tf.meshgrid(tf.linspace(-2., 2., 101),
-                   tf.linspace(-2., 2., 101))
-
-z = x*tf.exp(- x**2 - y**2)
-
-# Compute approximating quadratic with gradient and Hessian at (1, 0)
-w = tf.exp(tf.constant([-1.]))*(-1 - (x + 1) + 2 * (x + 1)**2 + 2 * y**2)
-
-# Plot function
-ax = d2l.plt.figure().add_subplot(111, projection='3d')
-ax.plot_wireframe(x.numpy(), y.numpy(), z.numpy(),
-                  **{'rstride': 10, 'cstride': 10})
-ax.plot_wireframe(x.numpy(), y.numpy(), w.numpy(),
-                  **{'rstride': 10, 'cstride': 10}, color='purple')
-d2l.plt.xlabel('x')
-d2l.plt.ylabel('y')
-d2l.set_figsize()
-ax.set_xlim(-2, 2)
-ax.set_ylim(-2, 2)
-ax.set_zlim(-1, 1)
-ax.dist = 12
-```
 
 This forms the basis for Newton's Algorithm discussed in :numref:`sec_gd`, where we perform numerical optimization iteratively finding the best fitting quadratic, and then exactly minimizing that quadratic.
 
@@ -850,16 +686,4 @@ It is reasonable to ask at this point, "Why can I not just write down matrix ver
 4. Let $f(x, y) = x^2y + xy^2$. Show that the only critical point is $(0,0)$. By considering $f(x, x)$, determine if $(0,0)$ is a maximum, minimum, or neither.
 5. Suppose that we are minimizing a function $f(\mathbf{x}) = g(\mathbf{x}) + h(\mathbf{x})$.  How can we geometrically interpret the condition of $\nabla f = 0$ in terms of $g$ and $h$?
 
-
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/413)
-:end_tab:
-
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1090)
-:end_tab:
-
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1091)
-:end_tab:

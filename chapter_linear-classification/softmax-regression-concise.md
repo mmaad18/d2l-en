@@ -1,48 +1,17 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Concise Implementation of Softmax Regression
 :label:`sec_softmax_concise`
-
-
 
 Just as high-level deep learning frameworks
 made it easier to implement linear regression
 (see :numref:`sec_linear_concise`),
 they are similarly convenient here.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import gluon, init, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
 from torch.nn import functional as F
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-from functools import partial
-import jax
-from jax import numpy as jnp
-import optax
 ```
 
 ## Defining the Model
@@ -53,34 +22,11 @@ using the built-in layer.
 The built-in `__call__` method then invokes `forward` 
 whenever we need to apply the network to some input.
 
-:begin_tab:`mxnet`
-Even though the input `X` is a fourth-order tensor, 
-the built-in `Dense` layer 
-will automatically convert `X` into a second-order tensor 
-by keeping the dimensionality along the first axis unchanged.
-:end_tab:
 
-:begin_tab:`pytorch`
 We use a `Flatten` layer to convert the fourth-order tensor `X` to second order 
 by keeping the dimensionality along the first axis unchanged.
 
-:end_tab:
-
-:begin_tab:`tensorflow`
-We use a `Flatten` layer to convert the fourth-order tensor `X` 
-by keeping the dimension along the first axis unchanged.
-:end_tab:
-
-:begin_tab:`jax`
-Flax allows users to write the network class in a more compact way
-using `@nn.compact` dectorator. With `@nn.compact`, one
-can simply write all network logic inside a single “forward pass”
-method, without needing to define the standard `setup` method in
-the dataclass.
-:end_tab:
-
 ```{.python .input}
-%%tab pytorch
 class SoftmaxRegression(d2l.Classifier):  #@save
     """The softmax regression model."""
     def __init__(self, num_outputs, lr):
@@ -91,38 +37,6 @@ class SoftmaxRegression(d2l.Classifier):  #@save
 
     def forward(self, X):
         return self.net(X)
-```
-
-```{.python .input}
-%%tab mxnet, tensorflow
-class SoftmaxRegression(d2l.Classifier):  #@save
-    """The softmax regression model."""
-    def __init__(self, num_outputs, lr):
-        super().__init__()
-        self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.net = nn.Dense(num_outputs)
-            self.net.initialize()
-        if tab.selected('tensorflow'):
-            self.net = tf.keras.models.Sequential()
-            self.net.add(tf.keras.layers.Flatten())
-            self.net.add(tf.keras.layers.Dense(num_outputs))
-
-    def forward(self, X):
-        return self.net(X)
-```
-
-```{.python .input}
-%%tab jax
-class SoftmaxRegression(d2l.Classifier):  #@save
-    num_outputs: int
-    lr: float
-
-    @nn.compact
-    def __call__(self, X):
-        X = X.reshape((X.shape[0], -1))  # Flatten
-        X = nn.Dense(self.num_outputs)(X)
-        return X
 ```
 
 ## Softmax Revisited
@@ -183,45 +97,20 @@ all at once inside the cross-entropy loss function,**]
 which does smart things like the ["LogSumExp trick"](https://en.wikipedia.org/wiki/LogSumExp).
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(d2l.Classifier)  #@save
 def loss(self, Y_hat, Y, averaged=True):
     Y_hat = d2l.reshape(Y_hat, (-1, Y_hat.shape[-1]))
     Y = d2l.reshape(Y, (-1,))
-    if tab.selected('mxnet'):
-        fn = gluon.loss.SoftmaxCrossEntropyLoss()
-        l = fn(Y_hat, Y)
-        return l.mean() if averaged else l
-    if tab.selected('pytorch'):
-        return F.cross_entropy(
-            Y_hat, Y, reduction='mean' if averaged else 'none')
-    if tab.selected('tensorflow'):
-        fn = tf.keras.losses.SparseCategoricalCrossentropy(from_logits=True)
-        return fn(Y, Y_hat)
+    return F.cross_entropy(
+        Y_hat, Y, reduction='mean' if averaged else 'none')
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(d2l.Classifier)  #@save
-@partial(jax.jit, static_argnums=(0, 5))
-def loss(self, params, X, Y, state, averaged=True):
-    # To be used later (e.g., for batch norm)
-    Y_hat = state.apply_fn({'params': params}, *X,
-                           mutable=False, rngs=None)
-    Y_hat = d2l.reshape(Y_hat, (-1, Y_hat.shape[-1]))
-    Y = d2l.reshape(Y, (-1,))
-    fn = optax.softmax_cross_entropy_with_integer_labels
-    # The returned empty dictionary is a placeholder for auxiliary data,
-    # which will be used later (e.g., for batch norm)
-    return (fn(Y_hat, Y).mean(), {}) if averaged else (fn(Y_hat, Y), {})
-```
 
 ## Training
 
 Next we train our model. We use Fashion-MNIST images, flattened to 784-dimensional feature vectors.
 
 ```{.python .input}
-%%tab all
 data = d2l.FashionMNIST(batch_size=256)
 model = SoftmaxRegression(num_outputs=10, lr=0.1)
 trainer = d2l.Trainer(max_epochs=10)
@@ -249,18 +138,5 @@ FP32 single precision, BFLOAT16 (good for compressed representations), FP16 (ver
 1. Increase the number of epochs for training. Why might the validation accuracy decrease after a while? How could we fix this?
 1. What happens as you increase the learning rate? Compare the loss curves for several learning rates. Which one works better? When?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/52)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/53)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/260)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17983)
-:end_tab:

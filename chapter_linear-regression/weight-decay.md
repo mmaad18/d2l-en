@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Weight Decay
 :label:`sec_weight_decay`
 
@@ -46,37 +41,12 @@ dramatically increase the complexity of our model.
 Thus we often need a more fine-grained tool
 for adjusting function complexity.
 
-```{.python .input}
-%%tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import autograd, gluon, init, np, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-%matplotlib inline
-from d2l import jax as d2l
-import jax
-from jax import numpy as jnp
-import optax
 ```
 
 ## Norms and Weight Decay
@@ -238,20 +208,12 @@ by increasing the dimensionality of our problem to $d = 200$
 and working with a small training set with only 20 examples.
 
 ```{.python .input}
-%%tab all
 class Data(d2l.DataModule):
     def __init__(self, num_train, num_val, num_inputs, batch_size):
         self.save_hyperparameters()                
         n = num_train + num_val 
-        if tab.selected('mxnet') or tab.selected('pytorch'):
-            self.X = d2l.randn(n, num_inputs)
-            noise = d2l.randn(n, 1) * 0.01
-        if tab.selected('tensorflow'):
-            self.X = d2l.normal((n, num_inputs))
-            noise = d2l.normal((n, 1)) * 0.01
-        if tab.selected('jax'):
-            self.X = jax.random.normal(jax.random.PRNGKey(0), (n, num_inputs))
-            noise = jax.random.normal(jax.random.PRNGKey(0), (n, 1)) * 0.01
+        self.X = d2l.randn(n, num_inputs)
+        noise = d2l.randn(n, 1) * 0.01
         w, b = d2l.ones((num_inputs, 1)) * 0.01, 0.05
         self.y = d2l.matmul(self.X, w) + b + noise
 
@@ -274,7 +236,6 @@ Perhaps the most convenient way of implementing this penalty
 is to square all terms in place and sum them.
 
 ```{.python .input}
-%%tab all
 def l2_penalty(w):
     return d2l.reduce_sum(w**2) / 2
 ```
@@ -286,7 +247,6 @@ the linear regression and the squared loss have not changed since :numref:`sec_l
 so we will just define a subclass of `d2l.LinearRegressionScratch`. The only change here is that our loss now includes the penalty term.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 class WeightDecayScratch(d2l.LinearRegressionScratch):
     def __init__(self, num_inputs, lambd, lr, sigma=0.01):
         super().__init__(num_inputs, lr, sigma)
@@ -297,20 +257,10 @@ class WeightDecayScratch(d2l.LinearRegressionScratch):
                 self.lambd * l2_penalty(self.w))
 ```
 
-```{.python .input}
-%%tab jax
-class WeightDecayScratch(d2l.LinearRegressionScratch):
-    lambd: int = 0
-        
-    def loss(self, params, X, y, state):
-        return (super().loss(params, X, y, state) +
-                self.lambd * l2_penalty(params['w']))
-```
 
 The following code fits our model on the training set with 20 examples and evaluates it on the validation set with 100 examples.
 
 ```{.python .input}
-%%tab all
 data = Data(num_train=20, num_val=100, num_inputs=200, batch_size=5)
 trainer = d2l.Trainer(max_epochs=10)
 
@@ -318,11 +268,7 @@ def train_scratch(lambd):
     model = WeightDecayScratch(num_inputs=200, lambd=lambd, lr=0.01)
     model.board.yscale='log'
     trainer.fit(model, data)
-    if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-        print('L2 norm of w:', float(l2_penalty(model.w)))
-    if tab.selected('jax'):
-        print('L2 norm of w:',
-              float(l2_penalty(trainer.state.params['w'])))
+    print('L2 norm of w:', float(l2_penalty(model.w)))
 ```
 
 ### [**Training without Regularization**]
@@ -334,7 +280,6 @@ decreasing the training error but not the
 validation error---a textbook case of overfitting.
 
 ```{.python .input}
-%%tab all
 train_scratch(0)
 ```
 
@@ -347,7 +292,6 @@ This is precisely the effect
 we expect from regularization.
 
 ```{.python .input}
-%%tab all
 train_scratch(3)
 ```
 
@@ -365,20 +309,7 @@ Since the weight decay portion of the update
 depends only on the current value of each parameter,
 the optimizer must touch each parameter once anyway.
 
-:begin_tab:`mxnet`
-Below, we specify
-the weight decay hyperparameter directly
-through `wd` when instantiating our `Trainer`.
-By default, Gluon decays both
-weights and biases simultaneously.
-Note that the hyperparameter `wd`
-will be multiplied by `wd_mult`
-when updating model parameters.
-Thus, if we set `wd_mult` to zero,
-the bias parameter $b$ will not decay.
-:end_tab:
 
-:begin_tab:`pytorch`
 Below, we specify
 the weight decay hyperparameter directly
 through `weight_decay` when instantiating our optimizer.
@@ -389,31 +320,8 @@ according to different policies.
 Here, we only set `weight_decay` for
 the weights (the `net.weight` parameters), hence the 
 bias (the `net.bias` parameter) will not decay.
-:end_tab:
-
-:begin_tab:`tensorflow`
-Below, we create an $\ell_2$ regularizer with
-the weight decay hyperparameter `wd` and apply it to the layer's weights
-through the `kernel_regularizer` argument.
-:end_tab:
 
 ```{.python .input}
-%%tab mxnet
-class WeightDecay(d2l.LinearRegression):
-    def __init__(self, wd, lr):
-        super().__init__(lr)
-        self.save_hyperparameters()
-        self.wd = wd
-        
-    def configure_optimizers(self):
-        self.collect_params('.*bias').setattr('wd_mult', 0)
-        return gluon.Trainer(self.collect_params(),
-                             'sgd', 
-                             {'learning_rate': self.lr, 'wd': self.wd})
-```
-
-```{.python .input}
-%%tab pytorch
 class WeightDecay(d2l.LinearRegression):
     def __init__(self, wd, lr):
         super().__init__(lr)
@@ -426,33 +334,6 @@ class WeightDecay(d2l.LinearRegression):
             {'params': self.net.bias}], lr=self.lr)
 ```
 
-```{.python .input}
-%%tab tensorflow
-class WeightDecay(d2l.LinearRegression):
-    def __init__(self, wd, lr):
-        super().__init__(lr)
-        self.save_hyperparameters()
-        self.net = tf.keras.layers.Dense(
-            1, kernel_regularizer=tf.keras.regularizers.l2(wd),
-            kernel_initializer=tf.keras.initializers.RandomNormal(0, 0.01)
-        )
-        
-    def loss(self, y_hat, y):
-        return super().loss(y_hat, y) + self.net.losses
-```
-
-```{.python .input}
-%%tab jax
-class WeightDecay(d2l.LinearRegression):
-    wd: int = 0
-    
-    def configure_optimizers(self):
-        # Weight Decay is not available directly within optax.sgd, but
-        # optax allows chaining several transformations together
-        return optax.chain(optax.additive_weight_decay(self.wd),
-                           optax.sgd(self.lr))
-```
-
 [**The plot looks similar to that when
 we implemented weight decay from scratch**].
 However, this version runs faster
@@ -462,15 +343,11 @@ pronounced as you address larger problems
 and this work becomes more routine.
 
 ```{.python .input}
-%%tab all
 model = WeightDecay(wd=3, lr=0.01)
 model.board.yscale='log'
 trainer.fit(model, data)
 
-if tab.selected('jax'):
-    print('L2 norm of w:', float(l2_penalty(model.get_w_b(trainer.state)[0])))
-if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-    print('L2 norm of w:', float(l2_penalty(model.get_w_b()[0])))
+print('L2 norm of w:', float(l2_penalty(model.get_w_b()[0])))
 ```
 
 So far, we have touched upon one notion of
@@ -491,8 +368,6 @@ One particular choice for keeping the model simple is using an $\ell_2$ penalty.
 In practice, the weight decay functionality is provided in optimizers from deep learning frameworks.
 Different sets of parameters can have different update behaviors within the same training loop.
 
-
-
 ## Exercises
 
 1. Experiment with the value of $\lambda$ in the estimation problem in this section. Plot training and validation accuracy as a function of $\lambda$. What do you observe?
@@ -502,18 +377,5 @@ Different sets of parameters can have different update behaviors within the same
 1. Review the relationship between training error and generalization error. In addition to weight decay, increased training, and the use of a model of suitable complexity, what other ways might help us deal with overfitting?
 1. In Bayesian statistics we use the product of prior and likelihood to arrive at a posterior via $P(w \mid x) \propto P(x \mid w) P(w)$. How can you identify $P(w)$ with regularization?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/98)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/99)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/236)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17979)
-:end_tab:

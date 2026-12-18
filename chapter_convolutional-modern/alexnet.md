@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Deep Convolutional Neural Networks (AlexNet)
 :label:`sec_alexnet`
 
@@ -64,33 +59,11 @@ that a slightly bigger or cleaner dataset
 or a slightly improved feature-extraction pipeline
 mattered far more to the final accuracy than any learning algorithm.
 
-```{.python .input  n=2}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, init, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input  n=3}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input  n=4}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
 ```
 
 ## Representation Learning
@@ -322,108 +295,30 @@ This makes the model more robust and the larger sample size effectively reduces 
 See :citet:`Buslaev.Iglovikov.Khvedchenya.ea.2020` for an in-depth review of such preprocessing steps.
 
 ```{.python .input  n=5}
-%%tab pytorch, mxnet, tensorflow
 class AlexNet(d2l.Classifier):
     def __init__(self, lr=0.1, num_classes=10):
         super().__init__()
         self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.net = nn.Sequential()
-            self.net.add(
-                nn.Conv2D(96, kernel_size=11, strides=4, activation='relu'),
-                nn.MaxPool2D(pool_size=3, strides=2),
-                nn.Conv2D(256, kernel_size=5, padding=2, activation='relu'),
-                nn.MaxPool2D(pool_size=3, strides=2),
-                nn.Conv2D(384, kernel_size=3, padding=1, activation='relu'),
-                nn.Conv2D(384, kernel_size=3, padding=1, activation='relu'),
-                nn.Conv2D(256, kernel_size=3, padding=1, activation='relu'),
-                nn.MaxPool2D(pool_size=3, strides=2),
-                nn.Dense(4096, activation='relu'), nn.Dropout(0.5),
-                nn.Dense(4096, activation='relu'), nn.Dropout(0.5),
-                nn.Dense(num_classes))
-            self.net.initialize(init.Xavier())
-        if tab.selected('pytorch'):
-            self.net = nn.Sequential(
-                nn.LazyConv2d(96, kernel_size=11, stride=4, padding=1),
-                nn.ReLU(), nn.MaxPool2d(kernel_size=3, stride=2),
-                nn.LazyConv2d(256, kernel_size=5, padding=2), nn.ReLU(),
-                nn.MaxPool2d(kernel_size=3, stride=2),
-                nn.LazyConv2d(384, kernel_size=3, padding=1), nn.ReLU(),
-                nn.LazyConv2d(384, kernel_size=3, padding=1), nn.ReLU(),
-                nn.LazyConv2d(256, kernel_size=3, padding=1), nn.ReLU(),
-                nn.MaxPool2d(kernel_size=3, stride=2), nn.Flatten(),
-                nn.LazyLinear(4096), nn.ReLU(), nn.Dropout(p=0.5),
-                nn.LazyLinear(4096), nn.ReLU(),nn.Dropout(p=0.5),
-                nn.LazyLinear(num_classes))
-            self.net.apply(d2l.init_cnn)
-        if tab.selected('tensorflow'):
-            self.net = tf.keras.models.Sequential([
-                tf.keras.layers.Conv2D(filters=96, kernel_size=11, strides=4,
-                                       activation='relu'),
-                tf.keras.layers.MaxPool2D(pool_size=3, strides=2),
-                tf.keras.layers.Conv2D(filters=256, kernel_size=5, padding='same',
-                                       activation='relu'),
-                tf.keras.layers.MaxPool2D(pool_size=3, strides=2),
-                tf.keras.layers.Conv2D(filters=384, kernel_size=3, padding='same',
-                                       activation='relu'),
-                tf.keras.layers.Conv2D(filters=384, kernel_size=3, padding='same',
-                                       activation='relu'),
-                tf.keras.layers.Conv2D(filters=256, kernel_size=3, padding='same',
-                                       activation='relu'),
-                tf.keras.layers.MaxPool2D(pool_size=3, strides=2),
-                tf.keras.layers.Flatten(),
-                tf.keras.layers.Dense(4096, activation='relu'),
-                tf.keras.layers.Dropout(0.5),
-                tf.keras.layers.Dense(4096, activation='relu'),
-                tf.keras.layers.Dropout(0.5),
-                tf.keras.layers.Dense(num_classes)])
+        self.net = nn.Sequential(
+            nn.LazyConv2d(96, kernel_size=11, stride=4, padding=1),
+            nn.ReLU(), nn.MaxPool2d(kernel_size=3, stride=2),
+            nn.LazyConv2d(256, kernel_size=5, padding=2), nn.ReLU(),
+            nn.MaxPool2d(kernel_size=3, stride=2),
+            nn.LazyConv2d(384, kernel_size=3, padding=1), nn.ReLU(),
+            nn.LazyConv2d(384, kernel_size=3, padding=1), nn.ReLU(),
+            nn.LazyConv2d(256, kernel_size=3, padding=1), nn.ReLU(),
+            nn.MaxPool2d(kernel_size=3, stride=2), nn.Flatten(),
+            nn.LazyLinear(4096), nn.ReLU(), nn.Dropout(p=0.5),
+            nn.LazyLinear(4096), nn.ReLU(),nn.Dropout(p=0.5),
+            nn.LazyLinear(num_classes))
+        self.net.apply(d2l.init_cnn)
 ```
 
-```{.python .input}
-%%tab jax
-class AlexNet(d2l.Classifier):
-    lr: float = 0.1
-    num_classes: int = 10
-    training: bool = True
-
-    def setup(self):
-        self.net = nn.Sequential([
-            nn.Conv(features=96, kernel_size=(11, 11), strides=4, padding=1),
-            nn.relu,
-            lambda x: nn.max_pool(x, window_shape=(3, 3), strides=(2, 2)),
-            nn.Conv(features=256, kernel_size=(5, 5)),
-            nn.relu,
-            lambda x: nn.max_pool(x, window_shape=(3, 3), strides=(2, 2)),
-            nn.Conv(features=384, kernel_size=(3, 3)), nn.relu,
-            nn.Conv(features=384, kernel_size=(3, 3)), nn.relu,
-            nn.Conv(features=256, kernel_size=(3, 3)), nn.relu,
-            lambda x: nn.max_pool(x, window_shape=(3, 3), strides=(2, 2)),
-            lambda x: x.reshape((x.shape[0], -1)),  # flatten
-            nn.Dense(features=4096),
-            nn.relu,
-            nn.Dropout(0.5, deterministic=not self.training),
-            nn.Dense(features=4096),
-            nn.relu,
-            nn.Dropout(0.5, deterministic=not self.training),
-            nn.Dense(features=self.num_classes)
-        ])
-```
 
 We [**construct a single-channel data example**] with both height and width of 224 (**to observe the output shape of each layer**). It matches the AlexNet architecture in :numref:`fig_alexnet`.
 
 ```{.python .input  n=6}
-%%tab pytorch, mxnet
 AlexNet().layer_summary((1, 1, 224, 224))
-```
-
-```{.python .input  n=7}
-%%tab tensorflow
-AlexNet().layer_summary((1, 224, 224, 1))
-```
-
-```{.python .input}
-%%tab jax
-AlexNet(training=False).layer_summary((1, 224, 224, 1))
 ```
 
 ## Training
@@ -447,21 +342,12 @@ and much slower training due to the deeper and wider network,
 the higher image resolution, and the more costly convolutions.
 
 ```{.python .input  n=8}
-%%tab pytorch, mxnet, jax
 model = AlexNet(lr=0.01)
 data = d2l.FashionMNIST(batch_size=128, resize=(224, 224))
 trainer = d2l.Trainer(max_epochs=10, num_gpus=1)
 trainer.fit(model, data)
 ```
 
-```{.python .input  n=9}
-%%tab tensorflow
-trainer = d2l.Trainer(max_epochs=10)
-data = d2l.FashionMNIST(batch_size=128, resize=(224, 224))
-with d2l.try_gpu():
-    model = AlexNet(lr=0.01)
-    trainer.fit(model, data)
-```
 
 ## Discussion
 
@@ -469,7 +355,7 @@ AlexNet's structure bears a striking resemblance to LeNet, with a number of crit
 
 Reviewing the architecture, we see that AlexNet has an Achilles heel when it comes to efficiency: the last two hidden layers require matrices of size $6400 \times 4096$ and $4096 \times 4096$, respectively. This corresponds to 164 MB of memory and 81 MFLOPs of computation, both of which are a nontrivial outlay, especially on smaller devices, such as mobile phones. This is one of the reasons why AlexNet has been surpassed by much more effective architectures that we will cover in the following sections. Nonetheless, it is a key step from shallow to deep networks that are used nowadays. Note that even though the number of parameters exceeds by far the amount of training data in our experiments (the last two layers have more than 40 million parameters, trained on a datasets of 60 thousand images), there is hardly any overfitting: training and validation loss are virtually identical throughout training. This is due to the improved regularization, such as dropout, inherent in modern deep network designs.
 
-Although it seems that there are only a few more lines in AlexNet's implementation than in LeNet's, it took the academic community many years to embrace this conceptual change and take advantage of its excellent experimental results. This was also due to the lack of efficient computational tools. At the time neither DistBelief :cite:`Dean.Corrado.Monga.ea.2012` nor Caffe :cite:`Jia.Shelhamer.Donahue.ea.2014` existed, and Theano :cite:`Bergstra.Breuleux.Bastien.ea.2010` still lacked many distinguishing features. It was the availability of TensorFlow :cite:`Abadi.Barham.Chen.ea.2016` that dramatically changed the situation.
+Although it seems that there are only a few more lines in AlexNet's implementation than in LeNet's, it took the academic community many years to embrace this conceptual change and take advantage of its excellent experimental results. This was also due to the lack of efficient computational tools. At the time neither DistBelief :cite:`Dean.Corrado.Monga.ea.2012` nor Caffe :cite:`Jia.Shelhamer.Donahue.ea.2014` existed, and Theano :cite:`Bergstra.Breuleux.Bastien.ea.2010` still lacked many distinguishing features. Modern deep learning libraries make it much easier to implement and train these networks.
 
 ## Exercises
 
@@ -487,18 +373,5 @@ Although it seems that there are only a few more lines in AlexNet's implementati
 1. Apply dropout and ReLU to LeNet-5. Does it improve? Can you improve things further by preprocessing to take advantage of the invariances inherent in the images?
 1. Can you make AlexNet overfit? Which feature do you need to remove or change to break training?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/75)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/76)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/276)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18001)
-:end_tab:

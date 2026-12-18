@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Convolutional Neural Networks (LeNet)
 :label:`sec_lenet`
 
@@ -39,34 +34,11 @@ for processing deposits in ATM machines.
 To this day, some ATMs still run the code
 that Yann LeCun and his colleague Leon Bottou wrote in the 1990s!
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import autograd, gluon, init, np, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-import tensorflow as tf
-from d2l import tensorflow as d2l
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
-from types import FunctionType
 ```
 
 ## LeNet
@@ -120,7 +92,6 @@ using Xavier initialization as
 introduced in :numref:`subsec_xavier`.
 
 ```{.python .input}
-%%tab pytorch
 def init_cnn(module):  #@save
     """Initialize weights for CNNs."""
     if type(module) == nn.Linear or type(module) == nn.Conv2d:
@@ -128,81 +99,28 @@ def init_cnn(module):  #@save
 ```
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 class LeNet(d2l.Classifier):  #@save
     """The LeNet-5 model."""
     def __init__(self, lr=0.1, num_classes=10):
         super().__init__()
         self.save_hyperparameters()
-        if tab.selected('mxnet'):
-            self.net = nn.Sequential()
-            self.net.add(
-                nn.Conv2D(channels=6, kernel_size=5, padding=2,
-                          activation='sigmoid'),
-                nn.AvgPool2D(pool_size=2, strides=2),
-                nn.Conv2D(channels=16, kernel_size=5, activation='sigmoid'),
-                nn.AvgPool2D(pool_size=2, strides=2),
-                nn.Dense(120, activation='sigmoid'),
-                nn.Dense(84, activation='sigmoid'),
-                nn.Dense(num_classes))
-            self.net.initialize(init.Xavier())
-        if tab.selected('pytorch'):
-            self.net = nn.Sequential(
-                nn.LazyConv2d(6, kernel_size=5, padding=2), nn.Sigmoid(),
-                nn.AvgPool2d(kernel_size=2, stride=2),
-                nn.LazyConv2d(16, kernel_size=5), nn.Sigmoid(),
-                nn.AvgPool2d(kernel_size=2, stride=2),
-                nn.Flatten(),
-                nn.LazyLinear(120), nn.Sigmoid(),
-                nn.LazyLinear(84), nn.Sigmoid(),
-                nn.LazyLinear(num_classes))
-        if tab.selected('tensorflow'):
-            self.net = tf.keras.models.Sequential([
-                tf.keras.layers.Conv2D(filters=6, kernel_size=5,
-                                       activation='sigmoid', padding='same'),
-                tf.keras.layers.AvgPool2D(pool_size=2, strides=2),
-                tf.keras.layers.Conv2D(filters=16, kernel_size=5,
-                                       activation='sigmoid'),
-                tf.keras.layers.AvgPool2D(pool_size=2, strides=2),
-                tf.keras.layers.Flatten(),
-                tf.keras.layers.Dense(120, activation='sigmoid'),
-                tf.keras.layers.Dense(84, activation='sigmoid'),
-                tf.keras.layers.Dense(num_classes)])
+        self.net = nn.Sequential(
+            nn.LazyConv2d(6, kernel_size=5, padding=2), nn.Sigmoid(),
+            nn.AvgPool2d(kernel_size=2, stride=2),
+            nn.LazyConv2d(16, kernel_size=5), nn.Sigmoid(),
+            nn.AvgPool2d(kernel_size=2, stride=2),
+            nn.Flatten(),
+            nn.LazyLinear(120), nn.Sigmoid(),
+            nn.LazyLinear(84), nn.Sigmoid(),
+            nn.LazyLinear(num_classes))
 ```
 
-```{.python .input}
-%%tab jax
-class LeNet(d2l.Classifier):  #@save
-    """The LeNet-5 model."""
-    lr: float = 0.1
-    num_classes: int = 10
-    kernel_init: FunctionType = nn.initializers.xavier_uniform
-
-    def setup(self):
-        self.net = nn.Sequential([
-            nn.Conv(features=6, kernel_size=(5, 5), padding='SAME',
-                    kernel_init=self.kernel_init()),
-            nn.sigmoid,
-            lambda x: nn.avg_pool(x, window_shape=(2, 2), strides=(2, 2)),
-            nn.Conv(features=16, kernel_size=(5, 5), padding='VALID',
-                    kernel_init=self.kernel_init()),
-            nn.sigmoid,
-            lambda x: nn.avg_pool(x, window_shape=(2, 2), strides=(2, 2)),
-            lambda x: x.reshape((x.shape[0], -1)),  # flatten
-            nn.Dense(features=120, kernel_init=self.kernel_init()),
-            nn.sigmoid,
-            nn.Dense(features=84, kernel_init=self.kernel_init()),
-            nn.sigmoid,
-            nn.Dense(features=self.num_classes, kernel_init=self.kernel_init())
-        ])
-```
 
 We have taken some liberty in the reproduction of LeNet insofar as we have replaced the Gaussian activation layer by
 a softmax layer. This greatly simplifies the implementation, not least due to the
 fact that the Gaussian decoder is rarely used nowadays. Other than that, this network matches
 the original LeNet-5 architecture.
 
-:begin_tab:`pytorch, mxnet, tensorflow`
 Let's see what happens inside the network. By passing a
 single-channel (black and white)
 $28 \times 28$ image through the network
@@ -210,30 +128,12 @@ and printing the output shape at each layer,
 we can [**inspect the model**] to ensure
 that its operations line up with
 what we expect from :numref:`img_lenet_vert`.
-:end_tab:
 
-:begin_tab:`jax`
-Let's see what happens inside the network. By passing a
-single-channel (black and white)
-$28 \times 28$ image through the network
-and printing the output shape at each layer,
-we can [**inspect the model**] to ensure
-that its operations line up with
-what we expect from :numref:`img_lenet_vert`.
-Flax provides `nn.tabulate`, a nifty method to summarise the layers and
-parameters in our network. Here we use the `bind` method to create a bounded model.
-The variables are now bound to the `d2l.Module` class, i.e., this bounded model
-becomes a stateful object which can then be used to access the `Sequential`
-object attribute `net` and the `layers` within. Note that the `bind` method should
-only be used for interactive experimentation, and is not a direct
-replacement for the `apply` method.
-:end_tab:
 
 ![Compressed notation for LeNet-5.](../img/lenet-vert.svg)
 :label:`img_lenet_vert`
 
 ```{.python .input}
-%%tab mxnet, pytorch
 @d2l.add_to_class(d2l.Classifier)  #@save
 def layer_summary(self, X_shape):
     X = d2l.randn(*X_shape)
@@ -243,35 +143,6 @@ def layer_summary(self, X_shape):
         
 model = LeNet()
 model.layer_summary((1, 1, 28, 28))
-```
-
-```{.python .input}
-%%tab tensorflow
-@d2l.add_to_class(d2l.Classifier)  #@save
-def layer_summary(self, X_shape):
-    X = d2l.normal(X_shape)
-    for layer in self.net.layers:
-        X = layer(X)
-        print(layer.__class__.__name__, 'output shape:\t', X.shape)
-
-model = LeNet()
-model.layer_summary((1, 28, 28, 1))
-```
-
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(d2l.Classifier)  #@save
-def layer_summary(self, X_shape, key=d2l.get_key()):
-    X = jnp.zeros(X_shape)
-    params = self.init(key, X)
-    bound_model = self.clone().bind(params, mutable=['batch_stats'])
-    _ = bound_model(X)
-    for layer in bound_model.net.layers:
-        X = layer(X)
-        print(layer.__class__.__name__, 'output shape:\t', X.shape)
-
-model = LeNet()
-model.layer_summary((1, 28, 28, 1))
 ```
 
 Note that the height and width of the representation
@@ -317,23 +188,13 @@ Just as with MLPs, our loss function is cross-entropy,
 and we minimize it via minibatch stochastic gradient descent.
 
 ```{.python .input}
-%%tab pytorch, mxnet, jax
 trainer = d2l.Trainer(max_epochs=10, num_gpus=1)
 data = d2l.FashionMNIST(batch_size=128)
 model = LeNet(lr=0.1)
-if tab.selected('pytorch'):
-    model.apply_init([next(iter(data.get_dataloader(True)))[0]], init_cnn)
+model.apply_init([next(iter(data.get_dataloader(True)))[0]], init_cnn)
 trainer.fit(model, data)
 ```
 
-```{.python .input}
-%%tab tensorflow
-trainer = d2l.Trainer(max_epochs=10)
-data = d2l.FashionMNIST(batch_size=128)
-with d2l.try_gpu():
-    model = LeNet(lr=0.1)
-    trainer.fit(model, data)
-```
 
 ## Summary
 
@@ -356,18 +217,5 @@ A second difference is the relative ease with which we were able to implement Le
 1. Display the activations of the first and second layer of LeNet for different inputs (e.g., sweaters and coats).
 1. What happens to the activations when you feed significantly different images into the network (e.g., cats, cars, or even random noise)?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/73)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/74)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/275)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18000)
-:end_tab:

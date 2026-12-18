@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Predicting House Prices on Kaggle
 :label:`sec_kaggle_house`
 
@@ -28,41 +23,12 @@ We hope that through a hands-on approach,
 you will gain some intuitions that will guide you
 in your career as a data scientist.
 
-```{.python .input}
-%%tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import gluon, autograd, init, np, npx
-from mxnet.gluon import nn
-import pandas as pd
-
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
 from torch import nn
-import pandas as pd
-```
-
-```{.python .input}
-%%tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import tensorflow as tf
-import pandas as pd
-```
-
-```{.python .input}
-%%tab jax
-%matplotlib inline
-from d2l import jax as d2l
-import jax
-from jax import numpy as jnp
-import numpy as np
 import pandas as pd
 ```
 
@@ -76,7 +42,6 @@ Again, we skip implementation details of
 such utility functions.
 
 ```{.python .input  n=2}
-%%tab all
 def download(url, folder, sha1_hash=None):
     """Download a file to folder and return the local filepath."""
 
@@ -154,7 +119,6 @@ the Kaggle housing dataset.
 If a file corresponding to this dataset already exists in the cache directory and its SHA-1 matches `sha1_hash`, our code will use the cached file to avoid clogging up your Internet with redundant downloads.
 
 ```{.python .input  n=30}
-%%tab all
 class KaggleHouse(d2l.DataModule):
     def __init__(self, batch_size, train=None, val=None):
         super().__init__()
@@ -173,7 +137,6 @@ The training dataset includes 1460 examples,
 contains 1459 examples and 80 features.
 
 ```{.python .input  n=31}
-%%tab all
 data = KaggleHouse(batch_size=64)
 print(data.raw_train.shape)
 print(data.raw_val.shape)
@@ -185,7 +148,6 @@ Let's [**take a look at the first four and final two features
 as well as the label (SalePrice)**] from the first four examples.
 
 ```{.python .input  n=10}
-%%tab all
 print(data.raw_train.iloc[:4, [0, 1, 2, 3, -3, -2, -1]])
 ```
 
@@ -237,7 +199,6 @@ then "MSZoning_RL" is 1 and "MSZoning_RM" is 0.
 The `pandas` package does this automatically for us.
 
 ```{.python .input  n=32}
-%%tab all
 @d2l.add_to_class(KaggleHouse)
 def preprocess(self):
     # Remove the ID and label columns
@@ -263,7 +224,6 @@ You can see that this conversion increases
 the number of features from 79 to 331 (excluding ID and label columns).
 
 ```{.python .input  n=33}
-%%tab all
 data.preprocess()
 data.train.shape
 ```
@@ -298,7 +258,6 @@ This leads to the following root-mean-squared-error between the logarithm of the
 $$\sqrt{\frac{1}{n}\sum_{i=1}^n\left(\log y_i -\log \hat{y}_i\right)^2}.$$
 
 ```{.python .input  n=60}
-%%tab all
 @d2l.add_to_class(KaggleHouse)
 def get_dataloader(self, train):
     label = 'SalePrice'
@@ -331,7 +290,6 @@ But this added complexity might obfuscate our code unnecessarily
 so we can safely omit it here owing to the simplicity of our problem.
 
 ```{.python .input}
-%%tab all
 def k_fold_data(data, k):
     rets = []
     fold_size = data.train.shape[0] // k
@@ -346,7 +304,6 @@ def k_fold_data(data, k):
 when we train $K$ times in the $K$-fold cross-validation.
 
 ```{.python .input}
-%%tab all
 def k_fold(trainer, data, k, lr):
     val_loss, models = [], []
     for i, data_fold in enumerate(k_fold_data(data, k)):
@@ -375,7 +332,6 @@ we might find that our validation
 performance is no longer representative of the true error.
 
 ```{.python .input}
-%%tab all
 trainer = d2l.Trainer(max_epochs=10)
 models = k_fold(trainer, data, k=5, lr=0.01)
 ```
@@ -402,14 +358,8 @@ will simplify uploading the results to Kaggle.
 The following code will generate a file called `submission.csv`.
 
 ```{.python .input}
-%%tab all
-if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-    preds = [model(d2l.tensor(data.val.values.astype(float), dtype=d2l.float32))
-             for model in models]
-if tab.selected('jax'):
-    preds = [model.apply({'params': trainer.state.params},
-             d2l.tensor(data.val.values.astype(float), dtype=d2l.float32))
-             for model in models]
+preds = [model(d2l.tensor(data.val.values.astype(float), dtype=d2l.float32))
+         for model in models]
 # Taking exponentiation of predictions in the logarithm scale
 ensemble_preds = d2l.reduce_mean(d2l.exp(d2l.concat(preds, 1)), 1)
 submission = pd.DataFrame({'Id':data.raw_val.Id,
@@ -444,8 +394,6 @@ measure the discrepancy in the logarithm of the prediction.
 To select the model and adjust the hyperparameters,
 we can use $K$-fold cross-validation .
 
-
-
 ## Exercises
 
 1. Submit your predictions for this section to Kaggle. How good are they?
@@ -454,18 +402,5 @@ we can use $K$-fold cross-validation .
 1. Improve the score by improving the model (e.g., layers, weight decay, and dropout).
 1. What happens if we do not standardize the continuous numerical features as we have done in this section?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/106)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/107)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/237)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17988)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Multiple Input and Multiple Output Channels
 :label:`sec_channels`
 
@@ -23,30 +18,10 @@ channels is as old as CNNs themselves: for instance LeNet-5 :cite:`LeCun.Jackel.
 In this section, we will take a deeper look
 at convolution kernels with multiple input and multiple output channels.
 
-```{.python .input}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-import jax
-from jax import numpy as jnp
-```
-
-```{.python .input}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
 ```
 
 ## Multiple Input Channels
@@ -90,25 +65,17 @@ Notice that all we are doing is performing a cross-correlation operation
 per channel and then adding up the results.
 
 ```{.python .input}
-%%tab mxnet, pytorch, jax
 def corr2d_multi_in(X, K):
     # Iterate through the 0th dimension (channel) of K first, then add them up
     return sum(d2l.corr2d(x, k) for x, k in zip(X, K))
 ```
 
-```{.python .input}
-%%tab tensorflow
-def corr2d_multi_in(X, K):
-    # Iterate through the 0th dimension (channel) of K first, then add them up
-    return tf.reduce_sum([d2l.corr2d(x, k) for x, k in zip(X, K)], axis=0)
-```
 
 We can construct the input tensor `X` and the kernel tensor `K`
 corresponding to the values in :numref:`fig_conv_multi_in`
 to (**validate the output**) of the cross-correlation operation.
 
 ```{.python .input}
-%%tab all
 X = d2l.tensor([[[0.0, 1.0, 2.0], [3.0, 4.0, 5.0], [6.0, 7.0, 8.0]],
                [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]])
 K = d2l.tensor([[[0.0, 1.0], [2.0, 3.0]], [[1.0, 2.0], [3.0, 4.0]]])
@@ -155,7 +122,6 @@ We implement a cross-correlation function
 to [**calculate the output of multiple channels**] as shown below.
 
 ```{.python .input}
-%%tab all
 def corr2d_multi_in_out(X, K):
     # Iterate through the 0th dimension of K, and each time, perform
     # cross-correlation operations with input X. All of the results are
@@ -167,7 +133,6 @@ We construct a trivial convolution kernel with three output channels
 by concatenating the kernel tensor for `K` with `K+1` and `K+2`.
 
 ```{.python .input}
-%%tab all
 K = d2l.stack((K, K + 1, K + 2), 0)
 K.shape
 ```
@@ -181,7 +146,6 @@ and the multi-input channel,
 single-output channel kernel.
 
 ```{.python .input}
-%%tab all
 corr2d_multi_in_out(X, K)
 ```
 
@@ -231,7 +195,6 @@ The only thing is that we need to make some adjustments
 to the data shape before and after the matrix multiplication.
 
 ```{.python .input}
-%%tab all
 def corr2d_multi_in_out_1x1(X, K):
     c_i, h, w = X.shape
     c_o = K.shape[0]
@@ -247,27 +210,8 @@ the above function is equivalent to the previously implemented cross-correlation
 Let's check this with some sample data.
 
 ```{.python .input}
-%%tab mxnet, pytorch
 X = d2l.normal(0, 1, (3, 3, 3))
 K = d2l.normal(0, 1, (2, 3, 1, 1))
-Y1 = corr2d_multi_in_out_1x1(X, K)
-Y2 = corr2d_multi_in_out(X, K)
-assert float(d2l.reduce_sum(d2l.abs(Y1 - Y2))) < 1e-6
-```
-
-```{.python .input}
-%%tab tensorflow
-X = d2l.normal((3, 3, 3), 0, 1)
-K = d2l.normal((2, 3, 1, 1), 0, 1)
-Y1 = corr2d_multi_in_out_1x1(X, K)
-Y2 = corr2d_multi_in_out(X, K)
-assert float(d2l.reduce_sum(d2l.abs(Y1 - Y2))) < 1e-6
-```
-
-```{.python .input}
-%%tab jax
-X = jax.random.normal(jax.random.PRNGKey(d2l.get_seed()), (3, 3, 3)) + 0 * 1
-K = jax.random.normal(jax.random.PRNGKey(d2l.get_seed()), (2, 3, 1, 1)) + 0 * 1
 Y1 = corr2d_multi_in_out_1x1(X, K)
 Y2 = corr2d_multi_in_out(X, K)
 assert float(d2l.reduce_sum(d2l.abs(Y1 - Y2))) < 1e-6
@@ -304,19 +248,5 @@ Note, though, that this flexibility comes at a price. Given an image of size $(h
     1. How much faster is it to multiply with a block-diagonal matrix if the matrix is broken up into $b$ blocks?
     1. What is the downside of having $b$ blocks? How could you fix it, at least partly?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/69)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/70)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/273)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17998)
-:end_tab:
-

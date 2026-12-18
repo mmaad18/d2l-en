@@ -8,17 +8,8 @@ if the algorithm performs poorly even in the convex setting,
 typically we should not hope to see great results otherwise. 
 Furthermore, even though the optimization problems in deep learning are generally nonconvex, they often exhibit some properties of convex ones near local minima. This can lead to exciting new optimization variants such as :cite:`Izmailov.Podoprikhin.Garipov.ea.2018`.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mpl_toolkits import mplot3d
-from mxnet import np, npx
-npx.set_np()
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import numpy as np
@@ -26,14 +17,6 @@ from mpl_toolkits import mplot3d
 import torch
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import numpy as np
-from mpl_toolkits import mplot3d
-import tensorflow as tf
-```
 
 ## Definitions
 
@@ -82,7 +65,6 @@ To illustrate this let's plot a few functions and check which ones satisfy the r
 Below we define a few functions, both convex and nonconvex.
 
 ```{.python .input}
-#@tab all
 f = lambda x: 0.5 * x**2  # Convex
 g = lambda x: d2l.cos(np.pi * x)  # Nonconvex
 h = lambda x: d2l.exp(0.5 * x)  # Convex
@@ -123,8 +105,6 @@ $$E_{Y \sim P(Y)}[-\log P(X \mid Y)] \geq -\log P(X),$$
 since $\int P(Y) P(X \mid Y) dY = P(X)$.
 This can be used in variational methods. Here $Y$ is typically the unobserved random variable, $P(Y)$ is the best guess of how it might be distributed, and $P(X)$ is the distribution with $Y$ integrated out. For instance, in clustering $Y$ might be the cluster labels and $P(X \mid Y)$ is the generative model when applying cluster labels.
 
-
-
 ## Properties
 
 Convex functions have many useful properties. We describe a few commonly-used ones below.
@@ -162,7 +142,6 @@ Therefore, there does not exist $x' \in \mathcal{X}$ for which $f(x') < f(x^{\as
 For instance, the convex function $f(x) = (x-1)^2$ has a local minimum at $x=1$, which is also the global minimum.
 
 ```{.python .input}
-#@tab all
 f = lambda x: (x - 1) ** 2
 d2l.set_figsize()
 d2l.plot([x, segment], [f(x), f(segment)], 'x', 'f(x)')

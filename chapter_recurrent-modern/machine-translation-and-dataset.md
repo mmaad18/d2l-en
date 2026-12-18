@@ -1,8 +1,3 @@
-```{.python .input  n=1}
-%load_ext d2lbook.tab
-tab.interact_select('mxnet', 'pytorch', 'tensorflow', 'jax')
-```
-
 # Machine Translation and the Dataset
 :label:`sec_machine_translation`
 
@@ -45,32 +40,10 @@ one in the source language and another (the translation) in the target language.
 The following code snippets will show how 
 to load the preprocessed data into minibatches for training.
 
-```{.python .input  n=2}
-%%tab mxnet
-from d2l import mxnet as d2l
-from mxnet import np, npx
-import os
-npx.set_np()
-```
 
 ```{.python .input  n=3}
-%%tab pytorch
 from d2l import torch as d2l
 import torch
-import os
-```
-
-```{.python .input  n=4}
-%%tab tensorflow
-from d2l import tensorflow as d2l
-import tensorflow as tf
-import os
-```
-
-```{.python .input  n=4}
-%%tab jax
-from d2l import jax as d2l
-from jax import numpy as jnp
 import os
 ```
 
@@ -86,7 +59,6 @@ can be just one sentence,
 or a paragraph of multiple sentences.
 
 ```{.python .input  n=5}
-%%tab all
 class MTFraEng(d2l.DataModule):  #@save
     """The English-French dataset."""
     def _download(self):
@@ -98,7 +70,6 @@ class MTFraEng(d2l.DataModule):  #@save
 ```
 
 ```{.python .input}
-%%tab all
 data = MTFraEng() 
 raw_text = data._download()
 print(raw_text[:75])
@@ -112,7 +83,6 @@ convert uppercase letters to lowercase ones,
 and insert space between words and punctuation marks.
 
 ```{.python .input  n=6}
-%%tab all
 @d2l.add_to_class(MTFraEng)  #@save
 def _preprocess(self, text):
     # Replace non-breaking space with space
@@ -125,7 +95,6 @@ def _preprocess(self, text):
 ```
 
 ```{.python .input}
-%%tab all
 text = data._preprocess(raw_text)
 print(text[:80])
 ```
@@ -155,7 +124,6 @@ $i^\textrm{th}$ text sequence in the source language (English here)
 and `tgt[i]` is that in the target language (French here).
 
 ```{.python .input  n=7}
-%%tab all
 @d2l.add_to_class(MTFraEng)  #@save
 def _tokenize(self, text, max_examples=None):
     src, tgt = [], []
@@ -170,7 +138,6 @@ def _tokenize(self, text, max_examples=None):
 ```
 
 ```{.python .input}
-%%tab all
 src, tgt = data._tokenize(text)
 src[:6], tgt[:6]
 ```
@@ -180,7 +147,6 @@ In this simple English--French dataset,
 most of the text sequences have fewer than 20 tokens.
 
 ```{.python .input  n=8}
-%%tab all
 #@save
 def show_list_len_pair_hist(legend, xlabel, ylabel, xlist, ylist):
     """Plot the histogram for list length pairs."""
@@ -195,7 +161,6 @@ def show_list_len_pair_hist(legend, xlabel, ylabel, xlist, ylist):
 ```
 
 ```{.python .input}
-%%tab all
 show_list_len_pair_hist(['source', 'target'], '# tokens per sequence',
                         'count', src, tgt);
 ```
@@ -254,7 +219,6 @@ will be used as the first input token
 for predicting the target sequence (:numref:`fig_seq2seq_predict`).
 
 ```{.python .input  n=9}
-%%tab all
 @d2l.add_to_class(MTFraEng)  #@save
 def __init__(self, batch_size, num_steps=9, num_train=512, num_val=128):
     super(MTFraEng, self).__init__()
@@ -264,7 +228,6 @@ def __init__(self, batch_size, num_steps=9, num_train=512, num_val=128):
 ```
 
 ```{.python .input}
-%%tab all
 @d2l.add_to_class(MTFraEng)  #@save
 def _build_arrays(self, raw_text, src_vocab=None, tgt_vocab=None):
     def _build_array(sentences, vocab, is_tgt=False):
@@ -293,7 +256,6 @@ Finally, we define the `get_dataloader` method
 to return the data iterator.
 
 ```{.python .input  n=10}
-%%tab all
 @d2l.add_to_class(MTFraEng)  #@save
 def get_dataloader(self, train):
     idx = slice(0, self.num_train) if train else slice(self.num_train, None)
@@ -303,7 +265,6 @@ def get_dataloader(self, train):
 Let's [**read the first minibatch from the English--French dataset.**]
 
 ```{.python .input  n=11}
-%%tab all
 data = MTFraEng(batch_size=3)
 src, tgt, src_valid_len, label = next(iter(data.train_dataloader()))
 print('source:', d2l.astype(src, d2l.int32))
@@ -317,7 +278,6 @@ processed by the above `_build_arrays` method
 (in the string format).
 
 ```{.python .input  n=12}
-%%tab all
 @d2l.add_to_class(MTFraEng)  #@save
 def build(self, src_sentences, tgt_sentences):
     raw_text = '\n'.join([src + '\t' + tgt for src, tgt in zip(
@@ -328,7 +288,6 @@ def build(self, src_sentences, tgt_sentences):
 ```
 
 ```{.python .input  n=13}
-%%tab all
 src, tgt, _,  _ = data.build(['hi .'], ['salut .'])
 print('source:', data.src_vocab.to_tokens(d2l.astype(src[0], d2l.int32)))
 print('target:', data.tgt_vocab.to_tokens(d2l.astype(tgt[0], d2l.int32)))
@@ -344,18 +303,5 @@ In natural language processing, *machine translation* refers to the task of auto
 1. Try different values of the `max_examples` argument in the `_tokenize` method. How does this affect the vocabulary sizes of the source language and the target language?
 1. Text in some languages such as Chinese and Japanese does not have word boundary indicators (e.g., space). Is word-level tokenization still a good idea for such cases? Why or why not?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/344)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1060)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/3863)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18020)
-:end_tab:

@@ -14,22 +14,8 @@ The question then becomes something that on the surface is no easier: how do we 
 
 Let's take $x$ and try to understand what happens when we change it by a small amount to $x + \epsilon$. If you wish to be concrete, think a number like $\epsilon = 0.0000001$.  To help us visualize what happens, let's graph an example function, $f(x) = \sin(x^x)$, over the $[0, 3]$.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from IPython import display
-from mxnet import np, npx
-npx.set_np()
-
-# Plot a function in a normal range
-x_big = np.arange(0.01, 3.01, 0.01)
-ys = np.sin(x_big**x_big)
-d2l.plot(x_big, ys, 'x', 'f(x)')
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 from IPython import display
@@ -42,71 +28,28 @@ ys = torch.sin(x_big**x_big)
 d2l.plot(x_big, ys, 'x', 'f(x)')
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-from IPython import display
-import tensorflow as tf
-tf.pi = tf.acos(tf.zeros(1)).numpy() * 2  # Define pi in TensorFlow
-
-# Plot a function in a normal range
-x_big = tf.range(0.01, 3.01, 0.01)
-ys = tf.sin(x_big**x_big)
-d2l.plot(x_big, ys, 'x', 'f(x)')
-```
 
 At this large scale, the function's behavior is not simple. However, if we reduce our range to something smaller like $[1.75,2.25]$, we see that the graph becomes much simpler.
 
-```{.python .input}
-#@tab mxnet
-# Plot a the same function in a tiny range
-x_med = np.arange(1.75, 2.25, 0.001)
-ys = np.sin(x_med**x_med)
-d2l.plot(x_med, ys, 'x', 'f(x)')
-```
 
 ```{.python .input}
-#@tab pytorch
 # Plot a the same function in a tiny range
 x_med = torch.arange(1.75, 2.25, 0.001)
 ys = torch.sin(x_med**x_med)
 d2l.plot(x_med, ys, 'x', 'f(x)')
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Plot a the same function in a tiny range
-x_med = tf.range(1.75, 2.25, 0.001)
-ys = tf.sin(x_med**x_med)
-d2l.plot(x_med, ys, 'x', 'f(x)')
-```
 
 Taking this to an extreme, if we zoom into a tiny segment, the behavior becomes far simpler: it is just a straight line.
 
-```{.python .input}
-#@tab mxnet
-# Plot a the same function in a tiny range
-x_small = np.arange(2.0, 2.01, 0.0001)
-ys = np.sin(x_small**x_small)
-d2l.plot(x_small, ys, 'x', 'f(x)')
-```
 
 ```{.python .input}
-#@tab pytorch
 # Plot a the same function in a tiny range
 x_small = torch.arange(2.0, 2.01, 0.0001)
 ys = torch.sin(x_small**x_small)
 d2l.plot(x_small, ys, 'x', 'f(x)')
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Plot a the same function in a tiny range
-x_small = tf.range(2.0, 2.01, 0.0001)
-ys = tf.sin(x_small**x_small)
-d2l.plot(x_small, ys, 'x', 'f(x)')
-```
 
 This is the key observation of single variable calculus: the behavior of familiar functions can be modeled by a line in a small enough range.  This means that for most functions, it is reasonable to expect that as we shift the $x$ value of the function by a little bit, the output $f(x)$ will also be shifted by a little bit.  The only question we need to answer is, "How large is the change in the output compared to the change in the input?  Is it half as large?  Twice as large?"
 
@@ -119,7 +62,6 @@ $$
 This is already enough to start to play around with in code.  For instance, suppose that we know that $L(x) = x^{2} + 1701(x-4)^3$, then we can see how large this value is at the point $x = 4$ as follows.
 
 ```{.python .input}
-#@tab all
 # Define our function
 def L(x):
     return x**2 + 1701*(x-4)**3
@@ -265,21 +207,8 @@ $$
 
 approximates the value of $f$ by a line which passes through the point $(x, f(x))$ and has slope $\frac{df}{dx}(x)$.  In this way we say that the derivative gives a linear approximation to the function $f$, as illustrated below:
 
-```{.python .input}
-#@tab mxnet
-# Compute sin
-xs = np.arange(-np.pi, np.pi, 0.01)
-plots = [np.sin(xs)]
-
-# Compute some linear approximations. Use d(sin(x)) / dx = cos(x)
-for x0 in [-1.5, 0, 2]:
-    plots.append(np.sin(x0) + (xs - x0) * np.cos(x0))
-
-d2l.plot(xs, plots, 'x', 'f(x)', ylim=[-1.5, 1.5])
-```
 
 ```{.python .input}
-#@tab pytorch
 # Compute sin
 xs = torch.arange(-torch.pi, torch.pi, 0.01)
 plots = [torch.sin(xs)]
@@ -292,19 +221,6 @@ for x0 in [-1.5, 0.0, 2.0]:
 d2l.plot(xs, plots, 'x', 'f(x)', ylim=[-1.5, 1.5])
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Compute sin
-xs = tf.range(-tf.pi, tf.pi, 0.01)
-plots = [tf.sin(xs)]
-
-# Compute some linear approximations. Use d(sin(x))/dx = cos(x)
-for x0 in [-1.5, 0.0, 2.0]:
-    plots.append(tf.sin(tf.constant(x0)) + (xs - x0) *
-                 tf.cos(tf.constant(x0)))
-
-d2l.plot(xs, plots, 'x', 'f(x)', ylim=[-1.5, 1.5])
-```
 
 ### Higher Order Derivatives
 
@@ -348,22 +264,8 @@ $$
 
 If we have some original function $f(x)$ in mind, we may compute the first two derivatives and find the values for $a, b$, and $c$ that make them match this computation.  Similarly to the previous section where we saw that the first derivative gave the best approximation with a straight line, this construction provides the best approximation by a quadratic.  Let's visualize this for $f(x) = \sin(x)$.
 
-```{.python .input}
-#@tab mxnet
-# Compute sin
-xs = np.arange(-np.pi, np.pi, 0.01)
-plots = [np.sin(xs)]
-
-# Compute some quadratic approximations. Use d(sin(x)) / dx = cos(x)
-for x0 in [-1.5, 0, 2]:
-    plots.append(np.sin(x0) + (xs - x0) * np.cos(x0) -
-                              (xs - x0)**2 * np.sin(x0) / 2)
-
-d2l.plot(xs, plots, 'x', 'f(x)', ylim=[-1.5, 1.5])
-```
 
 ```{.python .input}
-#@tab pytorch
 # Compute sin
 xs = torch.arange(-torch.pi, torch.pi, 0.01)
 plots = [torch.sin(xs)]
@@ -377,20 +279,6 @@ for x0 in [-1.5, 0.0, 2.0]:
 d2l.plot(xs, plots, 'x', 'f(x)', ylim=[-1.5, 1.5])
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Compute sin
-xs = tf.range(-tf.pi, tf.pi, 0.01)
-plots = [tf.sin(xs)]
-
-# Compute some quadratic approximations. Use d(sin(x)) / dx = cos(x)
-for x0 in [-1.5, 0.0, 2.0]:
-    plots.append(tf.sin(tf.constant(x0)) + (xs - x0) *
-                 tf.cos(tf.constant(x0)) - (xs - x0)**2 *
-                 tf.sin(tf.constant(x0)) / 2)
-
-d2l.plot(xs, plots, 'x', 'f(x)', ylim=[-1.5, 1.5])
-```
 
 We will extend this idea to the idea of a *Taylor series* in the next section.
 
@@ -445,24 +333,8 @@ $$
 
 Let's see how this works in code and observe how increasing the degree of the Taylor approximation brings us closer to the desired function $e^x$.
 
-```{.python .input}
-#@tab mxnet
-# Compute the exponential function
-xs = np.arange(0, 3, 0.01)
-ys = np.exp(xs)
-
-# Compute a few Taylor series approximations
-P1 = 1 + xs
-P2 = 1 + xs + xs**2 / 2
-P5 = 1 + xs + xs**2 / 2 + xs**3 / 6 + xs**4 / 24 + xs**5 / 120
-
-d2l.plot(xs, [ys, P1, P2, P5], 'x', 'f(x)', legend=[
-    "Exponential", "Degree 1 Taylor Series", "Degree 2 Taylor Series",
-    "Degree 5 Taylor Series"])
-```
 
 ```{.python .input}
-#@tab pytorch
 # Compute the exponential function
 xs = torch.arange(0, 3, 0.01)
 ys = torch.exp(xs)
@@ -477,21 +349,6 @@ d2l.plot(xs, [ys, P1, P2, P5], 'x', 'f(x)', legend=[
     "Degree 5 Taylor Series"])
 ```
 
-```{.python .input}
-#@tab tensorflow
-# Compute the exponential function
-xs = tf.range(0, 3, 0.01)
-ys = tf.exp(xs)
-
-# Compute a few Taylor series approximations
-P1 = 1 + xs
-P2 = 1 + xs + xs**2 / 2
-P5 = 1 + xs + xs**2 / 2 + xs**3 / 6 + xs**4 / 24 + xs**5 / 120
-
-d2l.plot(xs, [ys, P1, P2, P5], 'x', 'f(x)', legend=[
-    "Exponential", "Degree 1 Taylor Series", "Degree 2 Taylor Series",
-    "Degree 5 Taylor Series"])
-```
 
 Taylor series have two primary applications:
 
@@ -515,16 +372,4 @@ Taylor series have two primary applications:
 3. True or False: If $f'(x) = 0$ then $f$ has a maximum or minimum at $x$?
 4. Where is the minimum of $f(x) = x\log(x)$ for $x\ge0$ (where we assume that $f$ takes the limiting value of $0$ at $f(0)$)?
 
-
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/412)
-:end_tab:
-
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1088)
-:end_tab:
-
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1089)
-:end_tab:

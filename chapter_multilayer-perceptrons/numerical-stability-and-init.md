@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Numerical Stability and Initialization
 :label:`sec_numerical_stability`
 
@@ -28,35 +23,11 @@ and discuss some useful heuristics
 that you will find useful
 throughout your career in deep learning.
 
-```{.python .input}
-%%tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import autograd, np, npx
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
-```
-
-```{.python .input}
-%%tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-%matplotlib inline
-from d2l import jax as d2l
-import jax
-from jax import numpy as jnp
-from jax import grad, vmap
 ```
 
 ## Vanishing and Exploding Gradients
@@ -120,42 +91,13 @@ the idea of neurons that fire either *fully* or *not at all*
 Let's take a closer look at the sigmoid
 to see why it can cause vanishing gradients.
 
-```{.python .input}
-%%tab mxnet
-x = np.arange(-8.0, 8.0, 0.1)
-x.attach_grad()
-with autograd.record():
-    y = npx.sigmoid(x)
-y.backward()
-
-d2l.plot(x, [y, x.grad], legend=['sigmoid', 'gradient'], figsize=(4.5, 2.5))
-```
 
 ```{.python .input}
-%%tab pytorch
 x = torch.arange(-8.0, 8.0, 0.1, requires_grad=True)
 y = torch.sigmoid(x)
 y.backward(torch.ones_like(x))
 
 d2l.plot(x.detach().numpy(), [y.detach().numpy(), x.grad.numpy()],
-         legend=['sigmoid', 'gradient'], figsize=(4.5, 2.5))
-```
-
-```{.python .input}
-%%tab tensorflow
-x = tf.Variable(tf.range(-8.0, 8.0, 0.1))
-with tf.GradientTape() as t:
-    y = tf.nn.sigmoid(x)
-d2l.plot(x.numpy(), [y.numpy(), t.gradient(y, x).numpy()],
-         legend=['sigmoid', 'gradient'], figsize=(4.5, 2.5))
-```
-
-```{.python .input}
-%%tab jax
-x = jnp.arange(-8.0, 8.0, 0.1)
-y = jax.nn.sigmoid(x)
-grad_sigmoid = vmap(grad(jax.nn.sigmoid))
-d2l.plot(x, [y, grad_sigmoid(x)],
          legend=['sigmoid', 'gradient'], figsize=(4.5, 2.5))
 ```
 
@@ -188,40 +130,12 @@ When this happens because of the initialization
 of a deep network, we have no chance of getting
 a gradient descent optimizer to converge.
 
-```{.python .input}
-%%tab mxnet
-M = np.random.normal(size=(4, 4))
-print('a single matrix', M)
-for i in range(100):
-    M = np.dot(M, np.random.normal(size=(4, 4)))
-print('after multiplying 100 matrices', M)
-```
 
 ```{.python .input}
-%%tab pytorch
 M = torch.normal(0, 1, size=(4, 4))
 print('a single matrix \n',M)
 for i in range(100):
     M = M @ torch.normal(0, 1, size=(4, 4))
-print('after multiplying 100 matrices\n', M)
-```
-
-```{.python .input}
-%%tab tensorflow
-M = tf.random.normal((4, 4))
-print('a single matrix \n', M)
-for i in range(100):
-    M = tf.matmul(M, tf.random.normal((4, 4)))
-print('after multiplying 100 matrices\n', M.numpy())
-```
-
-```{.python .input}
-%%tab jax
-get_key = lambda: jax.random.PRNGKey(d2l.get_seed())  # Generate PRNG keys
-M = jax.random.normal(get_key(), (4, 4))
-print('a single matrix \n', M)
-for i in range(100):
-    M = jnp.matmul(M, jax.random.normal(get_key(), (4, 4)))
 print('after multiplying 100 matrices\n', M)
 ```
 
@@ -283,11 +197,6 @@ to initialize the values of our weights.
 If we do not specify the initialization method, the framework will
 use a default random initialization method, which often works well in practice
 for moderate problem sizes.
-
-
-
-
-
 
 ### Xavier Initialization
 :label:`subsec_xavier`
@@ -408,19 +317,4 @@ ReLU activation functions mitigate the vanishing gradient problem. This can acce
 1. Look up analytic bounds on the eigenvalues of the product of two matrices. What does this tell you about ensuring that gradients are well conditioned?
 1. If we know that some terms diverge, can we fix this after the fact? Look at the paper on layerwise adaptive rate scaling  for inspiration :cite:`You.Gitman.Ginsburg.2017`.
 
-
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/103)
-:end_tab:
-
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/104)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/235)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17986)
-:end_tab:

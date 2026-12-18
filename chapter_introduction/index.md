@@ -1582,15 +1582,10 @@ over the past decade.
   [Torch](https://github.com/torch), and
   [Theano](https://github.com/Theano/Theano).
   Many seminal papers were written using these tools.
-  These have now been superseded by
-  [TensorFlow](https://github.com/tensorflow/tensorflow) (often used via its high-level API [Keras](https://github.com/keras-team/keras)), [CNTK](https://github.com/Microsoft/CNTK), [Caffe 2](https://github.com/caffe2/caffe2), and [Apache MXNet](https://github.com/apache/incubator-mxnet).
-  The third generation of frameworks consists
-  of so-called *imperative* tools for deep learning,
+  Later frameworks popularized *imperative* programming for deep learning,
   a trend that was arguably ignited by [Chainer](https://github.com/chainer/chainer),
   which used a syntax similar to Python NumPy to describe models.
-  This idea was adopted by both [PyTorch](https://github.com/pytorch/pytorch),
-  the [Gluon API](https://github.com/apache/incubator-mxnet) of MXNet,
-  and [JAX](https://github.com/google/jax).
+  [PyTorch](https://github.com/pytorch/pytorch) adopted this approach.
 
 
 The division of labor between system researchers building better tools

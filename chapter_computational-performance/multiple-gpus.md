@@ -74,23 +74,12 @@ In general, the training proceeds as follows:
 * The aggregate gradient is re-distributed to each GPU.
 * Each GPU uses this minibatch stochastic gradient to update the complete set of model parameters that it maintains.
 
-
-
-
 Note that in practice we *increase* the minibatch size $k$-fold when training on $k$ GPUs such that each GPU has the same amount of work to do as if we were training on a single GPU only. On a 16-GPU server this can increase the minibatch size considerably and we may have to increase the learning rate accordingly.
 Also note that batch normalization in :numref:`sec_batch_norm` needs to be adjusted, e.g., by keeping a separate batch normalization coefficient per GPU.
 In what follows we will use a toy network to illustrate multi-GPU training.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-from mxnet import autograd, gluon, np, npx
-npx.set_np()
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import torch
@@ -102,44 +91,8 @@ from torch.nn import functional as F
 
 We use LeNet as introduced in :numref:`sec_lenet` (with slight modifications). We define it from scratch to illustrate parameter exchange and synchronization in detail.
 
-```{.python .input}
-#@tab mxnet
-# Initialize model parameters
-scale = 0.01
-W1 = np.random.normal(scale=scale, size=(20, 1, 3, 3))
-b1 = np.zeros(20)
-W2 = np.random.normal(scale=scale, size=(50, 20, 5, 5))
-b2 = np.zeros(50)
-W3 = np.random.normal(scale=scale, size=(800, 128))
-b3 = np.zeros(128)
-W4 = np.random.normal(scale=scale, size=(128, 10))
-b4 = np.zeros(10)
-params = [W1, b1, W2, b2, W3, b3, W4, b4]
-
-# Define the model
-def lenet(X, params):
-    h1_conv = npx.convolution(data=X, weight=params[0], bias=params[1],
-                              kernel=(3, 3), num_filter=20)
-    h1_activation = npx.relu(h1_conv)
-    h1 = npx.pooling(data=h1_activation, pool_type='avg', kernel=(2, 2),
-                     stride=(2, 2))
-    h2_conv = npx.convolution(data=h1, weight=params[2], bias=params[3],
-                              kernel=(5, 5), num_filter=50)
-    h2_activation = npx.relu(h2_conv)
-    h2 = npx.pooling(data=h2_activation, pool_type='avg', kernel=(2, 2),
-                     stride=(2, 2))
-    h2 = h2.reshape(h2.shape[0], -1)
-    h3_linear = np.dot(h2, params[4]) + params[5]
-    h3 = npx.relu(h3_linear)
-    y_hat = np.dot(h3, params[6]) + params[7]
-    return y_hat
-
-# Cross-entropy loss function
-loss = gluon.loss.SoftmaxCrossEntropyLoss()
-```
 
 ```{.python .input}
-#@tab pytorch
 # Initialize model parameters
 scale = 0.01
 W1 = torch.randn(size=(20, 1, 3, 3)) * scale
@@ -176,17 +129,8 @@ For efficient multi-GPU training we need two basic operations.
 First we need to have the ability to [**distribute a list of parameters to multiple devices**] and to attach gradients (`get_params`). Without parameters it is impossible to evaluate the network on a GPU.
 Second, we need the ability to sum parameters across multiple devices, i.e., we need an `allreduce` function.
 
-```{.python .input}
-#@tab mxnet
-def get_params(params, device):
-    new_params = [p.copyto(device) for p in params]
-    for p in new_params:
-        p.attach_grad()
-    return new_params
-```
 
 ```{.python .input}
-#@tab pytorch
 def get_params(params, device):
     new_params = [p.to(device) for p in params]
     for p in new_params:
@@ -197,7 +141,6 @@ def get_params(params, device):
 Let's try it out by copying the model parameters to one GPU.
 
 ```{.python .input}
-#@tab all
 new_params = get_params(params, d2l.try_gpu(0))
 print('b1 weight:', new_params[1])
 print('b1 grad:', new_params[1].grad)
@@ -206,17 +149,8 @@ print('b1 grad:', new_params[1].grad)
 Since we did not perform any computation yet, the gradient with regard to the bias parameter is still zero.
 Now let's assume that we have a vector distributed across multiple GPUs. The following [**`allreduce` function adds up all vectors and broadcasts the result back to all GPUs**]. Note that for this to work we need to copy the data to the device accumulating the results.
 
-```{.python .input}
-#@tab mxnet
-def allreduce(data):
-    for i in range(1, len(data)):
-        data[0][:] += data[i].copyto(data[0].ctx)
-    for i in range(1, len(data)):
-        data[0].copyto(data[i])
-```
 
 ```{.python .input}
-#@tab pytorch
 def allreduce(data):
     for i in range(1, len(data)):
         data[0][:] += data[i].to(data[0].device)
@@ -226,16 +160,8 @@ def allreduce(data):
 
 Let's test this by creating vectors with different values on different devices and aggregate them.
 
-```{.python .input}
-#@tab mxnet
-data = [np.ones((1, 2), ctx=d2l.try_gpu(i)) * (i + 1) for i in range(2)]
-print('before allreduce:\n', data[0], '\n', data[1])
-allreduce(data)
-print('after allreduce:\n', data[0], '\n', data[1])
-```
 
 ```{.python .input}
-#@tab pytorch
 data = [torch.ones((1, 2), device=d2l.try_gpu(i)) * (i + 1) for i in range(2)]
 print('before allreduce:\n', data[0], '\n', data[1])
 allreduce(data)
@@ -247,18 +173,8 @@ print('after allreduce:\n', data[0], '\n', data[1])
 We need a simple utility function to [**distribute a minibatch evenly across multiple GPUs**]. For instance, on two GPUs we would like to have half of the data to be copied to either of the GPUs.
 Since it is more convenient and more concise, we use the built-in function from the deep learning framework to try it out on a $4 \times 5$ matrix.
 
-```{.python .input}
-#@tab mxnet
-data = np.arange(20).reshape(4, 5)
-devices = [npx.gpu(0), npx.gpu(1)]
-split = gluon.utils.split_and_load(data, devices)
-print('input :', data)
-print('load into', devices)
-print('output:', split)
-```
 
 ```{.python .input}
-#@tab pytorch
 data = torch.arange(20).reshape(4, 5)
 devices = [torch.device('cuda:0'), torch.device('cuda:1')]
 split = nn.parallel.scatter(data, devices)
@@ -269,18 +185,8 @@ print('output:', split)
 
 For later reuse we define a `split_batch` function that splits both data and labels.
 
-```{.python .input}
-#@tab mxnet
-#@save
-def split_batch(X, y, devices):
-    """Split `X` and `y` into multiple devices."""
-    assert X.shape[0] == y.shape[0]
-    return (gluon.utils.split_and_load(X, devices),
-            gluon.utils.split_and_load(y, devices))
-```
 
 ```{.python .input}
-#@tab pytorch
 #@save
 def split_batch(X, y, devices):
     """Split `X` and `y` into multiple devices."""
@@ -293,26 +199,8 @@ def split_batch(X, y, devices):
 
 Now we can implement [**multi-GPU training on a single minibatch**]. Its implementation is primarily based on the data parallelism approach described in this section. We will use the auxiliary functions we just discussed, `allreduce` and `split_and_load`, to synchronize the data among multiple GPUs. Note that we do not need to write any specific code to achieve parallelism. Since the computational graph does not have any dependencies across devices within a minibatch, it is executed in parallel *automatically*.
 
-```{.python .input}
-#@tab mxnet
-def train_batch(X, y, device_params, devices, lr):
-    X_shards, y_shards = split_batch(X, y, devices)
-    with autograd.record():  # Loss is calculated separately on each GPU
-        ls = [loss(lenet(X_shard, device_W), y_shard)
-              for X_shard, y_shard, device_W in zip(
-                  X_shards, y_shards, device_params)]
-    for l in ls:  # Backpropagation is performed separately on each GPU
-        l.backward()
-    # Sum all gradients from each GPU and broadcast them to all GPUs
-    for i in range(len(device_params[0])):
-        allreduce([device_params[c][i].grad for c in range(len(devices))])
-    # The model parameters are updated separately on each GPU
-    for param in device_params:
-        d2l.sgd(param, lr, X.shape[0])  # Here, we use a full-size batch
-```
 
 ```{.python .input}
-#@tab pytorch
 def train_batch(X, y, device_params, devices, lr):
     X_shards, y_shards = split_batch(X, y, devices)
     # Loss is calculated separately on each GPU
@@ -333,32 +221,8 @@ def train_batch(X, y, device_params, devices, lr):
 Now, we can define [**the training function**]. It is slightly different from the ones used in the previous chapters: we need to allocate the GPUs and copy all the model parameters to all the devices.
 Obviously each batch is processed using the `train_batch` function to deal with multiple GPUs. For convenience (and conciseness of code) we compute the accuracy on a single GPU, though this is *inefficient* since the other GPUs are idle.
 
-```{.python .input}
-#@tab mxnet
-def train(num_gpus, batch_size, lr):
-    train_iter, test_iter = d2l.load_data_fashion_mnist(batch_size)
-    devices = [d2l.try_gpu(i) for i in range(num_gpus)]
-    # Copy model parameters to `num_gpus` GPUs
-    device_params = [get_params(params, d) for d in devices]
-    num_epochs = 10
-    animator = d2l.Animator('epoch', 'test acc', xlim=[1, num_epochs])
-    timer = d2l.Timer()
-    for epoch in range(num_epochs):
-        timer.start()
-        for X, y in train_iter:
-            # Perform multi-GPU training for a single minibatch
-            train_batch(X, y, device_params, devices, lr)
-            npx.waitall()
-        timer.stop()
-        # Evaluate the model on GPU 0
-        animator.add(epoch + 1, (d2l.evaluate_accuracy_gpu(
-            lambda x: lenet(x, device_params[0]), test_iter, devices[0]),))
-    print(f'test acc: {animator.Y[0][-1]:.2f}, {timer.avg():.1f} sec/epoch '
-          f'on {str(devices)}')
-```
 
 ```{.python .input}
-#@tab pytorch
 def train(num_gpus, batch_size, lr):
     train_iter, test_iter = d2l.load_data_fashion_mnist(batch_size)
     devices = [d2l.try_gpu(i) for i in range(num_gpus)]
@@ -385,7 +249,6 @@ Let's see how well this works [**on a single GPU**].
 We first use a batch size of 256 and a learning rate of 0.2.
 
 ```{.python .input}
-#@tab all
 train(num_gpus=1, batch_size=256, lr=0.2)
 ```
 
@@ -395,7 +258,6 @@ In terms of the optimization algorithms, they are identical. Unfortunately there
 Let's see what happens nonetheless for Fashion-MNIST.
 
 ```{.python .input}
-#@tab all
 train(num_gpus=2, batch_size=256, lr=0.2)
 ```
 
@@ -413,10 +275,5 @@ train(num_gpus=2, batch_size=256, lr=0.2)
 1. Implement a more efficient `allreduce` function that aggregates different parameters on different GPUs? Why is it more efficient?
 1. Implement multi-GPU test accuracy computation.
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/364)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1669)
-:end_tab:

@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(['mxnet', 'pytorch', 'tensorflow', 'jax'])
-```
-
 # Padding and Stride
 :label:`sec_padding`
 
@@ -35,30 +30,10 @@ In other cases, we may want to reduce the dimensionality drastically,
 e.g., if we find the original input resolution to be unwieldy.
 *Strided convolutions* are a popular technique that can help in these instances.
 
-```{.python .input}
-%%tab mxnet
-from mxnet import np, npx
-from mxnet.gluon import nn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 import torch
 from torch import nn
-```
-
-```{.python .input}
-%%tab tensorflow
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-from d2l import jax as d2l
-from flax import linen as nn
-import jax
-from jax import numpy as jnp
 ```
 
 ## Padding
@@ -133,27 +108,8 @@ and (**apply 1 pixel of padding on all sides.**)
 Given an input with a height and width of 8,
 we find that the height and width of the output is also 8.
 
-```{.python .input}
-%%tab mxnet
-# We define a helper function to calculate convolutions. It initializes 
-# the convolutional layer weights and performs corresponding dimensionality 
-# elevations and reductions on the input and output
-def comp_conv2d(conv2d, X):
-    conv2d.initialize()
-    # (1, 1) indicates that batch size and the number of channels are both 1
-    X = X.reshape((1, 1) + X.shape)
-    Y = conv2d(X)
-    # Strip the first two dimensions: examples and channels
-    return Y.reshape(Y.shape[2:])
-
-# 1 row and column is padded on either side, so a total of 2 rows or columns are added
-conv2d = nn.Conv2D(1, kernel_size=3, padding=1)
-X = np.random.uniform(size=(8, 8))
-comp_conv2d(conv2d, X).shape
-```
 
 ```{.python .input}
-%%tab pytorch
 # We define a helper function to calculate convolutions. It initializes the
 # convolutional layer weights and performs corresponding dimensionality
 # elevations and reductions on the input and output
@@ -171,75 +127,15 @@ X = torch.rand(size=(8, 8))
 comp_conv2d(conv2d, X).shape
 ```
 
-```{.python .input}
-%%tab tensorflow
-# We define a helper function to calculate convolutions. It initializes
-# the convolutional layer weights and performs corresponding dimensionality
-# elevations and reductions on the input and output
-def comp_conv2d(conv2d, X):
-    # (1, 1) indicates that batch size and the number of channels are both 1
-    X = tf.reshape(X, (1, ) + X.shape + (1, ))
-    Y = conv2d(X)
-    # Strip the first two dimensions: examples and channels
-    return tf.reshape(Y, Y.shape[1:3])
-# 1 row and column is padded on either side, so a total of 2 rows or columns
-# are added
-conv2d = tf.keras.layers.Conv2D(1, kernel_size=3, padding='same')
-X = tf.random.uniform(shape=(8, 8))
-comp_conv2d(conv2d, X).shape
-```
-
-```{.python .input}
-%%tab jax
-# We define a helper function to calculate convolutions. It initializes
-# the convolutional layer weights and performs corresponding dimensionality
-# elevations and reductions on the input and output
-def comp_conv2d(conv2d, X):
-    # (1, X.shape, 1) indicates that batch size and the number of channels are both 1
-    key = jax.random.PRNGKey(d2l.get_seed())
-    X = X.reshape((1,) + X.shape + (1,))
-    Y, _ = conv2d.init_with_output(key, X)
-    # Strip the dimensions: examples and channels
-    return Y.reshape(Y.shape[1:3])
-# 1 row and column is padded on either side, so a total of 2 rows or columns are added
-conv2d = nn.Conv(1, kernel_size=(3, 3), padding='SAME')
-X = jax.random.uniform(jax.random.PRNGKey(d2l.get_seed()), shape=(8, 8))
-comp_conv2d(conv2d, X).shape
-```
-
 When the height and width of the convolution kernel are different,
 we can make the output and input have the same height and width
 by [**setting different padding numbers for height and width.**]
 
-```{.python .input}
-%%tab mxnet
-# We use a convolution kernel with height 5 and width 3. The padding on
-# either side of the height and width are 2 and 1, respectively
-conv2d = nn.Conv2D(1, kernel_size=(5, 3), padding=(2, 1))
-comp_conv2d(conv2d, X).shape
-```
 
 ```{.python .input}
-%%tab pytorch
 # We use a convolution kernel with height 5 and width 3. The padding on either
 # side of the height and width are 2 and 1, respectively
 conv2d = nn.LazyConv2d(1, kernel_size=(5, 3), padding=(2, 1))
-comp_conv2d(conv2d, X).shape
-```
-
-```{.python .input}
-%%tab tensorflow
-# We use a convolution kernel with height 5 and width 3. The padding on
-# either side of the height and width are 2 and 1, respectively
-conv2d = tf.keras.layers.Conv2D(1, kernel_size=(5, 3), padding='same')
-comp_conv2d(conv2d, X).shape
-```
-
-```{.python .input}
-%%tab jax
-# We use a convolution kernel with height 5 and width 3. The padding on
-# either side of the height and width are 2 and 1, respectively
-conv2d = nn.Conv(1, kernel_size=(5, 3), padding=(2, 1))
 comp_conv2d(conv2d, X).shape
 ```
 
@@ -288,54 +184,17 @@ then the output shape will be $(n_\textrm{h}/s_\textrm{h}) \times (n_\textrm{w}/
 Below, we [**set the strides on both the height and width to 2**],
 thus halving the input height and width.
 
-```{.python .input}
-%%tab mxnet
-conv2d = nn.Conv2D(1, kernel_size=3, padding=1, strides=2)
-comp_conv2d(conv2d, X).shape
-```
 
 ```{.python .input}
-%%tab pytorch
 conv2d = nn.LazyConv2d(1, kernel_size=3, padding=1, stride=2)
-comp_conv2d(conv2d, X).shape
-```
-
-```{.python .input}
-%%tab tensorflow
-conv2d = tf.keras.layers.Conv2D(1, kernel_size=3, padding='same', strides=2)
-comp_conv2d(conv2d, X).shape
-```
-
-```{.python .input}
-%%tab jax
-conv2d = nn.Conv(1, kernel_size=(3, 3), padding=1, strides=2)
 comp_conv2d(conv2d, X).shape
 ```
 
 Let's look at (**a slightly more complicated example**).
 
-```{.python .input}
-%%tab mxnet
-conv2d = nn.Conv2D(1, kernel_size=(3, 5), padding=(0, 1), strides=(3, 4))
-comp_conv2d(conv2d, X).shape
-```
 
 ```{.python .input}
-%%tab pytorch
 conv2d = nn.LazyConv2d(1, kernel_size=(3, 5), padding=(0, 1), stride=(3, 4))
-comp_conv2d(conv2d, X).shape
-```
-
-```{.python .input}
-%%tab tensorflow
-conv2d = tf.keras.layers.Conv2D(1, kernel_size=(3,5), padding='valid',
-                                strides=(3, 4))
-comp_conv2d(conv2d, X).shape
-```
-
-```{.python .input}
-%%tab jax
-conv2d = nn.Conv(1, kernel_size=(3, 5), padding=(0, 1), strides=(3, 4))
 comp_conv2d(conv2d, X).shape
 ```
 
@@ -358,18 +217,5 @@ So far all padding that we discussed simply extended images with zeros. This has
 1. What might be statistical benefits of a stride larger than 1?
 1. How would you implement a stride of $\frac{1}{2}$? What does it correspond to? When would this be useful?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/67)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/68)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/272)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/17997)
-:end_tab:

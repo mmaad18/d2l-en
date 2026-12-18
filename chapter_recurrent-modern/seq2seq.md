@@ -1,8 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select('mxnet', 'pytorch', 'tensorflow', 'jax')
-```
-
 #  Sequence-to-Sequence Learning for Machine Translation
 :label:`sec_seq2seq`
 
@@ -72,44 +67,14 @@ is used
 to initiate the hidden state of the decoder
 only at the first decoding step.
 
-```{.python .input}
-%%tab mxnet
-import collections
-from d2l import mxnet as d2l
-import math
-from mxnet import np, npx, init, gluon, autograd
-from mxnet.gluon import nn, rnn
-npx.set_np()
-```
 
 ```{.python .input}
-%%tab pytorch
 import collections
 from d2l import torch as d2l
 import math
 import torch
 from torch import nn
 from torch.nn import functional as F
-```
-
-```{.python .input}
-%%tab tensorflow
-import collections
-from d2l import tensorflow as d2l
-import math
-import tensorflow as tf
-```
-
-```{.python .input}
-%%tab jax
-import collections
-from d2l import jax as d2l
-from flax import linen as nn
-from functools import partial
-import jax
-from jax import numpy as jnp
-import math
-import optax
 ```
 
 ## Teacher Forcing
@@ -205,29 +170,8 @@ the embedding layer fetches the $i^{\textrm{th}}$ row
 to return its feature vector.
 Here we implement the encoder with a multilayer GRU.
 
-```{.python .input}
-%%tab mxnet
-class Seq2SeqEncoder(d2l.Encoder):  #@save
-    """The RNN encoder for sequence-to-sequence learning."""
-    def __init__(self, vocab_size, embed_size, num_hiddens, num_layers,
-                 dropout=0):
-        super().__init__()
-        self.embedding = nn.Embedding(vocab_size, embed_size)
-        self.rnn = d2l.GRU(num_hiddens, num_layers, dropout)
-        self.initialize(init.Xavier())
-            
-    def forward(self, X, *args):
-        # X shape: (batch_size, num_steps)
-        embs = self.embedding(d2l.transpose(X))
-        # embs shape: (num_steps, batch_size, embed_size)    
-        outputs, state = self.rnn(embs)
-        # outputs shape: (num_steps, batch_size, num_hiddens)
-        # state shape: (num_layers, batch_size, num_hiddens)
-        return outputs, state
-```
 
 ```{.python .input}
-%%tab pytorch
 def init_seq2seq(module):  #@save
     """Initialize weights for sequence-to-sequence learning."""
     if type(module) == nn.Linear:
@@ -239,7 +183,6 @@ def init_seq2seq(module):  #@save
 ```
 
 ```{.python .input}
-%%tab pytorch
 class Seq2SeqEncoder(d2l.Encoder):  #@save
     """The RNN encoder for sequence-to-sequence learning."""
     def __init__(self, vocab_size, embed_size, num_hiddens, num_layers,
@@ -259,50 +202,6 @@ class Seq2SeqEncoder(d2l.Encoder):  #@save
         return outputs, state
 ```
 
-```{.python .input}
-%%tab tensorflow
-class Seq2SeqEncoder(d2l.Encoder):  #@save
-    """The RNN encoder for sequence-to-sequence learning."""
-    def __init__(self, vocab_size, embed_size, num_hiddens, num_layers,
-                 dropout=0):
-        super().__init__()
-        self.embedding = tf.keras.layers.Embedding(vocab_size, embed_size)
-        self.rnn = d2l.GRU(num_hiddens, num_layers, dropout)
-            
-    def call(self, X, *args):
-        # X shape: (batch_size, num_steps)
-        embs = self.embedding(d2l.transpose(X))
-        # embs shape: (num_steps, batch_size, embed_size)    
-        outputs, state = self.rnn(embs)
-        # outputs shape: (num_steps, batch_size, num_hiddens)
-        # state shape: (num_layers, batch_size, num_hiddens)
-        return outputs, state
-```
-
-```{.python .input}
-%%tab jax
-class Seq2SeqEncoder(d2l.Encoder):  #@save
-    """The RNN encoder for sequence-to-sequence learning."""
-    vocab_size: int
-    embed_size: int
-    num_hiddens: int
-    num_layers: int
-    dropout: float = 0
-
-    def setup(self):
-        self.embedding = nn.Embed(self.vocab_size, self.embed_size)
-        self.rnn = d2l.GRU(self.num_hiddens, self.num_layers, self.dropout)
-
-    def __call__(self, X, *args, training=False):
-        # X shape: (batch_size, num_steps)
-        embs = self.embedding(d2l.astype(d2l.transpose(X), d2l.int32))
-        # embs shape: (num_steps, batch_size, embed_size)
-        outputs, state = self.rnn(embs, training=training)
-        # outputs shape: (num_steps, batch_size, num_hiddens)
-        # state shape: (num_layers, batch_size, num_hiddens)
-        return outputs, state
-```
-
 Let's use a concrete example
 to [**illustrate the above encoder implementation.**]
 Below, we instantiate a two-layer GRU encoder
@@ -316,16 +215,11 @@ are a tensor of shape
 (number of time steps, batch size, number of hidden units).
 
 ```{.python .input}
-%%tab all
 vocab_size, embed_size, num_hiddens, num_layers = 10, 8, 16, 2
 batch_size, num_steps = 4, 9
 encoder = Seq2SeqEncoder(vocab_size, embed_size, num_hiddens, num_layers)
 X = d2l.zeros((batch_size, num_steps))
-if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-    enc_outputs, enc_state = encoder(X)
-if tab.selected('jax'):
-    (enc_outputs, enc_state), _ = encoder.init_with_output(d2l.get_key(), X)
-
+enc_outputs, enc_state = encoder(X)
 d2l.check_shape(enc_outputs, (num_steps, batch_size, num_hiddens))
 ```
 
@@ -335,12 +229,7 @@ at the final time step is
 (number of hidden layers, batch size, number of hidden units).
 
 ```{.python .input}
-%%tab all
-if tab.selected('mxnet', 'pytorch', 'jax'):
-    d2l.check_shape(enc_state, (num_layers, batch_size, num_hiddens))
-if tab.selected('tensorflow'):
-    d2l.check_len(enc_state, num_layers)
-    d2l.check_shape(enc_state[0], (batch_size, num_hiddens))
+d2l.check_shape(enc_state, (num_layers, batch_size, num_hiddens))
 ```
 
 ## [**Decoder**]
@@ -389,41 +278,8 @@ we use a fully connected layer
 to transform the hidden state 
 at the final layer of the RNN decoder.
 
-```{.python .input}
-%%tab mxnet
-class Seq2SeqDecoder(d2l.Decoder):
-    """The RNN decoder for sequence to sequence learning."""
-    def __init__(self, vocab_size, embed_size, num_hiddens, num_layers,
-                 dropout=0):
-        super().__init__()
-        self.embedding = nn.Embedding(vocab_size, embed_size)
-        self.rnn = d2l.GRU(num_hiddens, num_layers, dropout)
-        self.dense = nn.Dense(vocab_size, flatten=False)
-        self.initialize(init.Xavier())
-            
-    def init_state(self, enc_all_outputs, *args):
-        return enc_all_outputs 
-
-    def forward(self, X, state):
-        # X shape: (batch_size, num_steps)
-        # embs shape: (num_steps, batch_size, embed_size)
-        embs = self.embedding(d2l.transpose(X))
-        enc_output, hidden_state = state
-        # context shape: (batch_size, num_hiddens)
-        context = enc_output[-1]
-        # Broadcast context to (num_steps, batch_size, num_hiddens)
-        context = np.tile(context, (embs.shape[0], 1, 1))
-        # Concat at the feature dimension
-        embs_and_context = d2l.concat((embs, context), -1)
-        outputs, hidden_state = self.rnn(embs_and_context, hidden_state)
-        outputs = d2l.swapaxes(self.dense(outputs), 0, 1)
-        # outputs shape: (batch_size, num_steps, vocab_size)
-        # hidden_state shape: (num_layers, batch_size, num_hiddens)
-        return outputs, [enc_output, hidden_state]
-```
 
 ```{.python .input}
-%%tab pytorch
 class Seq2SeqDecoder(d2l.Decoder):
     """The RNN decoder for sequence to sequence learning."""
     def __init__(self, vocab_size, embed_size, num_hiddens, num_layers,
@@ -456,98 +312,17 @@ class Seq2SeqDecoder(d2l.Decoder):
         return outputs, [enc_output, hidden_state]
 ```
 
-```{.python .input}
-%%tab tensorflow
-class Seq2SeqDecoder(d2l.Decoder):
-    """The RNN decoder for sequence to sequence learning."""
-    def __init__(self, vocab_size, embed_size, num_hiddens, num_layers,
-                 dropout=0):
-        super().__init__()
-        self.embedding = tf.keras.layers.Embedding(vocab_size, embed_size)
-        self.rnn = d2l.GRU(num_hiddens, num_layers, dropout)
-        self.dense = tf.keras.layers.Dense(vocab_size)
-            
-    def init_state(self, enc_all_outputs, *args):
-        return enc_all_outputs
-
-    def call(self, X, state):
-        # X shape: (batch_size, num_steps)
-        # embs shape: (num_steps, batch_size, embed_size)
-        embs = self.embedding(d2l.transpose(X))
-        enc_output, hidden_state = state
-        # context shape: (batch_size, num_hiddens)
-        context = enc_output[-1]
-        # Broadcast context to (num_steps, batch_size, num_hiddens)
-        context = tf.tile(tf.expand_dims(context, 0), (embs.shape[0], 1, 1))
-        # Concat at the feature dimension
-        embs_and_context = d2l.concat((embs, context), -1)
-        outputs, hidden_state = self.rnn(embs_and_context, hidden_state)
-        outputs = d2l.transpose(self.dense(outputs), (1, 0, 2))
-        # outputs shape: (batch_size, num_steps, vocab_size)
-        # hidden_state shape: (num_layers, batch_size, num_hiddens)
-        return outputs, [enc_output, hidden_state]
-```
-
-```{.python .input}
-%%tab jax
-class Seq2SeqDecoder(d2l.Decoder):
-    """The RNN decoder for sequence to sequence learning."""
-    vocab_size: int
-    embed_size: int
-    num_hiddens: int
-    num_layers: int
-    dropout: float = 0
-
-    def setup(self):
-        self.embedding = nn.Embed(self.vocab_size, self.embed_size)
-        self.rnn = d2l.GRU(self.num_hiddens, self.num_layers, self.dropout)
-        self.dense = nn.Dense(self.vocab_size)
-
-    def init_state(self, enc_all_outputs, *args):
-        return enc_all_outputs
-
-    def __call__(self, X, state, training=False):
-        # X shape: (batch_size, num_steps)
-        # embs shape: (num_steps, batch_size, embed_size)
-        embs = self.embedding(d2l.astype(d2l.transpose(X), d2l.int32))
-        enc_output, hidden_state = state
-        # context shape: (batch_size, num_hiddens)
-        context = enc_output[-1]
-        # Broadcast context to (num_steps, batch_size, num_hiddens)
-        context = jnp.tile(context, (embs.shape[0], 1, 1))
-        # Concat at the feature dimension
-        embs_and_context = d2l.concat((embs, context), -1)
-        outputs, hidden_state = self.rnn(embs_and_context, hidden_state,
-                                         training=training)
-        outputs = d2l.swapaxes(self.dense(outputs), 0, 1)
-        # outputs shape: (batch_size, num_steps, vocab_size)
-        # hidden_state shape: (num_layers, batch_size, num_hiddens)
-        return outputs, [enc_output, hidden_state]
-```
-
 To [**illustrate the implemented decoder**],
 below we instantiate it with the same hyperparameters from the aforementioned encoder.
 As we can see, the output shape of the decoder becomes (batch size, number of time steps, vocabulary size),
 where the final dimension of the tensor stores the predicted token distribution.
 
 ```{.python .input}
-%%tab all
 decoder = Seq2SeqDecoder(vocab_size, embed_size, num_hiddens, num_layers)
-if tab.selected('mxnet', 'pytorch', 'tensorflow'):
-    state = decoder.init_state(encoder(X))
-    dec_outputs, state = decoder(X, state)
-if tab.selected('jax'):
-    state = decoder.init_state(encoder.init_with_output(d2l.get_key(), X)[0])
-    (dec_outputs, state), _ = decoder.init_with_output(d2l.get_key(), X,
-                                                       state)
-
-
+state = decoder.init_state(encoder(X))
+dec_outputs, state = decoder(X, state)
 d2l.check_shape(dec_outputs, (batch_size, num_steps, vocab_size))
-if tab.selected('mxnet', 'pytorch', 'jax'):
-    d2l.check_shape(state[1], (num_layers, batch_size, num_hiddens))
-if tab.selected('tensorflow'):
-    d2l.check_len(state[1], num_layers)
-    d2l.check_shape(state[1][0], (batch_size, num_hiddens))
+d2l.check_shape(state[1], (num_layers, batch_size, num_hiddens))
 ```
 
 The layers in the above RNN encoder--decoder model 
@@ -556,15 +331,12 @@ are summarized in :numref:`fig_seq2seq_details`.
 ![Layers in an RNN encoder--decoder model.](../img/seq2seq-details.svg)
 :label:`fig_seq2seq_details`
 
-
-
 ## Encoder--Decoder for Sequence-to-Sequence Learning
 
 
 Putting it all together in code yields the following:
 
 ```{.python .input}
-%%tab pytorch, tensorflow, mxnet
 class Seq2Seq(d2l.EncoderDecoder):  #@save
     """The RNN encoder--decoder for sequence to sequence learning."""
     def __init__(self, encoder, decoder, tgt_pad, lr):
@@ -577,32 +349,9 @@ class Seq2Seq(d2l.EncoderDecoder):  #@save
         
     def configure_optimizers(self):
         # Adam optimizer is used here
-        if tab.selected('mxnet'):
-            return gluon.Trainer(self.parameters(), 'adam',
-                                 {'learning_rate': self.lr})
-        if tab.selected('pytorch'):
-            return torch.optim.Adam(self.parameters(), lr=self.lr)
-        if tab.selected('tensorflow'):
-            return tf.keras.optimizers.Adam(learning_rate=self.lr)
+        return torch.optim.Adam(self.parameters(), lr=self.lr)
 ```
 
-```{.python .input}
-%%tab jax
-class Seq2Seq(d2l.EncoderDecoder):  #@save
-    """The RNN encoder--decoder for sequence to sequence learning."""
-    encoder: nn.Module
-    decoder: nn.Module
-    tgt_pad: int
-    lr: float
-
-    def validation_step(self, params, batch, state):
-        l, _ = self.loss(params, batch[:-1], batch[-1], state)
-        self.plot('loss', l, train=False)
-
-    def configure_optimizers(self):
-        # Adam optimizer is used here
-        return optax.adam(learning_rate=self.lr)
-```
 
 ## Loss Function with Masking
 
@@ -627,7 +376,6 @@ of any irrelevant prediction
 with zero equates to zero.
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(Seq2Seq)
 def loss(self, Y_hat, Y):
     l = super(Seq2Seq, self).loss(Y_hat, Y, averaged=False)
@@ -635,20 +383,6 @@ def loss(self, Y_hat, Y):
     return d2l.reduce_sum(l * mask) / d2l.reduce_sum(mask)
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(Seq2Seq)
-@partial(jax.jit, static_argnums=(0, 5))
-def loss(self, params, X, Y, state, averaged=False):
-    Y_hat = state.apply_fn({'params': params}, *X,
-                           rngs={'dropout': state.dropout_rng})
-    Y_hat = d2l.reshape(Y_hat, (-1, Y_hat.shape[-1]))
-    Y = d2l.reshape(Y, (-1,))
-    fn = optax.softmax_cross_entropy_with_integer_labels
-    l = fn(Y_hat, Y)
-    mask = d2l.astype(d2l.reshape(Y, -1) != self.tgt_pad, d2l.float32)
-    return d2l.reduce_sum(l * mask) / d2l.reduce_sum(mask), {}
-```
 
 ## [**Training**]
 :label:`sec_seq2seq_training`
@@ -657,31 +391,15 @@ Now we can [**create and train an RNN encoder--decoder model**]
 for sequence-to-sequence learning on the machine translation dataset.
 
 ```{.python .input}
-%%tab all
 data = d2l.MTFraEng(batch_size=128) 
 embed_size, num_hiddens, num_layers, dropout = 256, 256, 2, 0.2
-if tab.selected('mxnet', 'pytorch', 'jax'):
-    encoder = Seq2SeqEncoder(
-        len(data.src_vocab), embed_size, num_hiddens, num_layers, dropout)
-    decoder = Seq2SeqDecoder(
-        len(data.tgt_vocab), embed_size, num_hiddens, num_layers, dropout)
-if tab.selected('mxnet', 'pytorch'):
-    model = Seq2Seq(encoder, decoder, tgt_pad=data.tgt_vocab['<pad>'],
-                    lr=0.005)
-if tab.selected('jax'):
-    model = Seq2Seq(encoder, decoder, tgt_pad=data.tgt_vocab['<pad>'],
-                    lr=0.005, training=True)
-if tab.selected('mxnet', 'pytorch', 'jax'):
-    trainer = d2l.Trainer(max_epochs=30, gradient_clip_val=1, num_gpus=1)
-if tab.selected('tensorflow'):
-    with d2l.try_gpu():
-        encoder = Seq2SeqEncoder(
-            len(data.src_vocab), embed_size, num_hiddens, num_layers, dropout)
-        decoder = Seq2SeqDecoder(
-            len(data.tgt_vocab), embed_size, num_hiddens, num_layers, dropout)
-        model = Seq2Seq(encoder, decoder, tgt_pad=data.tgt_vocab['<pad>'],
-                        lr=0.005)
-    trainer = d2l.Trainer(max_epochs=30, gradient_clip_val=1)
+encoder = Seq2SeqEncoder(
+    len(data.src_vocab), embed_size, num_hiddens, num_layers, dropout)
+decoder = Seq2SeqDecoder(
+    len(data.tgt_vocab), embed_size, num_hiddens, num_layers, dropout)
+model = Seq2Seq(encoder, decoder, tgt_pad=data.tgt_vocab['<pad>'],
+                lr=0.005)
+trainer = d2l.Trainer(max_epochs=30, gradient_clip_val=1, num_gpus=1)
 trainer.fit(model, data)
 ```
 
@@ -711,24 +429,16 @@ more sophisticated strategies
 based on beam search (:numref:`sec_beam-search`).
 
 ```{.python .input}
-%%tab pytorch, mxnet, tensorflow
 @d2l.add_to_class(d2l.EncoderDecoder)  #@save
 def predict_step(self, batch, device, num_steps,
                  save_attention_weights=False):
-    if tab.selected('mxnet', 'pytorch'):
-        batch = [d2l.to(a, device) for a in batch]
+    batch = [d2l.to(a, device) for a in batch]
     src, tgt, src_valid_len, _ = batch
-    if tab.selected('mxnet', 'pytorch'):
-        enc_all_outputs = self.encoder(src, src_valid_len)
-    if tab.selected('tensorflow'):
-        enc_all_outputs = self.encoder(src, src_valid_len, training=False)
+    enc_all_outputs = self.encoder(src, src_valid_len)
     dec_state = self.decoder.init_state(enc_all_outputs, src_valid_len)
     outputs, attention_weights = [d2l.expand_dims(tgt[:, 0], 1), ], []
     for _ in range(num_steps):
-        if tab.selected('mxnet', 'pytorch'):
-            Y, dec_state = self.decoder(outputs[-1], dec_state)
-        if tab.selected('tensorflow'):
-            Y, dec_state = self.decoder(outputs[-1], dec_state, training=False)
+        Y, dec_state = self.decoder(outputs[-1], dec_state)
         outputs.append(d2l.argmax(Y, 2))
         # Save attention weights (to be covered later)
         if save_attention_weights:
@@ -736,39 +446,6 @@ def predict_step(self, batch, device, num_steps,
     return d2l.concat(outputs[1:], 1), attention_weights
 ```
 
-```{.python .input}
-%%tab jax
-@d2l.add_to_class(d2l.EncoderDecoder)  #@save
-def predict_step(self, params, batch, num_steps,
-                 save_attention_weights=False):
-    src, tgt, src_valid_len, _ = batch
-    enc_all_outputs, inter_enc_vars = self.encoder.apply(
-        {'params': params['encoder']}, src, src_valid_len, training=False,
-        mutable='intermediates')
-    # Save encoder attention weights if inter_enc_vars containing encoder
-    # attention weights is not empty. (to be covered later)
-    enc_attention_weights = []
-    if bool(inter_enc_vars) and save_attention_weights:
-        # Encoder Attention Weights saved in the intermediates collection
-        enc_attention_weights = inter_enc_vars[
-            'intermediates']['enc_attention_weights'][0]
-
-    dec_state = self.decoder.init_state(enc_all_outputs, src_valid_len)
-    outputs, attention_weights = [d2l.expand_dims(tgt[:,0], 1), ], []
-    for _ in range(num_steps):
-        (Y, dec_state), inter_dec_vars = self.decoder.apply(
-            {'params': params['decoder']}, outputs[-1], dec_state,
-            training=False, mutable='intermediates')
-        outputs.append(d2l.argmax(Y, 2))
-        # Save attention weights (to be covered later)
-        if save_attention_weights:
-            # Decoder Attention Weights saved in the intermediates collection
-            dec_attention_weights = inter_dec_vars[
-                'intermediates']['dec_attention_weights'][0]
-            attention_weights.append(dec_attention_weights)
-    return d2l.concat(outputs[1:], 1), (attention_weights,
-                                        enc_attention_weights)
-```
 
 ## Evaluation of Predicted Sequences
 
@@ -827,7 +504,6 @@ although $p_1 = p_2 = 1$, the penalty factor $\exp(1-6/2) \approx 0.14$ lowers t
 We [**implement the BLEU measure**] as follows.
 
 ```{.python .input}
-%%tab all
 def bleu(pred_seq, label_seq, k):  #@save
     """Compute the BLEU."""
     pred_tokens, label_tokens = pred_seq.split(' '), label_seq.split(' ')
@@ -851,15 +527,10 @@ to [**translate a few English sentences into French**]
 and compute the BLEU of the results.
 
 ```{.python .input}
-%%tab all
 engs = ['go .', 'i lost .', 'he\'s calm .', 'i\'m home .']
 fras = ['va !', 'j\'ai perdu .', 'il est calme .', 'je suis chez moi .']
-if tab.selected('pytorch', 'mxnet', 'tensorflow'):
-    preds, _ = model.predict_step(
-        data.build(engs, fras), d2l.try_gpu(), data.num_steps)
-if tab.selected('jax'):
-    preds, _ = model.predict_step(trainer.state.params, data.build(engs, fras),
-                                  data.num_steps)
+preds, _ = model.predict_step(
+    data.build(engs, fras), d2l.try_gpu(), data.num_steps)
 for en, fr, p in zip(engs, fras, preds):
     translation = []
     for token in data.tgt_vocab.to_tokens(p):
@@ -889,19 +560,5 @@ BLEU is a popular measure that matches $n$-grams between the predicted sequence 
 1. Rerun the experiment by replacing GRU with LSTM.
 1. Are there any other ways to design the output layer of the decoder?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/345)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1062)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/3865)
-:end_tab:
-
-:begin_tab:`jax`
-[Discussions](https://discuss.d2l.ai/t/18022)
-:end_tab:
-

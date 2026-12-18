@@ -5,10 +5,10 @@
 
 There's nothing quite like working with a new tool to really understand it, so we have put together some exercises through this book to give you a chance to put into practice what you learned in the previous lesson(s). 
 
-## Problems using NDarray [(Official Documentation)](https://mxnet.incubator.apache.org/api/python/ndarray/ndarray.html) 
+## Problems using PyTorch tensors [(Official Documentation)](https://pytorch.org/docs/stable/tensors.html)
 
 
-Problem 1: Initialize an ndarray of dimension 1x256 on the GPU without overwriting its memory. Then, find the index corresponding to the maximum value in the array (argmax)
+Problem 1: Allocate a 1x256 tensor on the GPU using `torch.empty`. Fill it with random values, then find the index of the maximum value with `argmax`.
 
 
 ```python
@@ -40,7 +40,7 @@ Problem 4: What is the sum of the vector you created? What is the mean?
 # Problem 4 Work Area
 ```
 
-Problem 5: Create a vector [0, 1], and another vector [1, 0], and use mxnet to calculate the angle between them. Remember that the dot product of two vectors is equal to the cosine of the angle between the vectors, and that the arccos function is the inverse of cosine.
+Problem 5: Create vectors [0, 1] and [1, 0], and use PyTorch to calculate the angle between them. Remember that the dot product of two unit vectors is equal to the cosine of the angle between them, and that the arccos function is the inverse of cosine.
 
 
 ```python
@@ -49,7 +49,7 @@ Problem 5: Create a vector [0, 1], and another vector [1, 0], and use mxnet to c
 
 ## Problems from Probability
 
-Problem 6: In the classic game of Risk, the attacker can roll a maximum of three dice, while the defender can roll a maximum of two dice. Simulate the attacking and defending dice using `sample_multinomial` to try to estimate the odds that an attacker will win against a defender when both are rolling the maximum number of dice.
+Problem 6: In the classic game of Risk, the attacker can roll a maximum of three dice, while the defender can roll a maximum of two dice. Simulate the attacking and defending dice using `torch.randint` to try to estimate the odds that an attacker will win against a defender when both are rolling the maximum number of dice.
 
 
 ```python
@@ -76,7 +76,7 @@ Problem 8: Graph the parabola described in Problem 6 and inspect the slope of y 
 ## Next
 [Chapter 2: Linear regression from scratch](../chapter02_supervised-learning/linear-regression-scratch.ipynb)
 
-For whinges or inquiries, [open an issue on  GitHub.](https://github.com/zackchase/mxnet-the-straight-dope)
+For questions, [open an issue on GitHub](https://github.com/d2l-ai/d2l-en/issues).
 
 
 ```python

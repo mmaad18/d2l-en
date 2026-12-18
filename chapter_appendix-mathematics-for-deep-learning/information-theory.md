@@ -41,21 +41,8 @@ $$I(\textrm{"0010"}) = - \log (p(\textrm{"0010"})) = - \log \left( \frac{1}{2^4}
 
 We can calculate self information as shown below. Before that, let's first import all the necessary packages in this section.
 
-```{.python .input}
-#@tab mxnet
-from mxnet import np
-from mxnet.metric import NegativeLogLikelihood
-from mxnet.ndarray import nansum
-import random
-
-def self_information(p):
-    return -np.log2(p)
-
-self_information(1 / 64)
-```
 
 ```{.python .input}
-#@tab pytorch
 import torch
 from torch.nn import NLLLoss
 
@@ -69,22 +56,6 @@ def self_information(p):
 self_information(1 / 64)
 ```
 
-```{.python .input}
-#@tab tensorflow
-import tensorflow as tf
-
-def log2(x):
-    return tf.math.log(x) / tf.math.log(2.)
-
-def nansum(x):
-    return tf.reduce_sum(tf.where(tf.math.is_nan(
-        x), tf.zeros_like(x), x), axis=-1)
-
-def self_information(p):
-    return -log2(tf.constant(p)).numpy()
-
-self_information(1 / 64)
-```
 
 ## Entropy
 
@@ -116,19 +87,8 @@ $$H(X) = - \int_x p(x) \log p(x) \; dx.$$
 
 We can define entropy as below.
 
-```{.python .input}
-#@tab mxnet
-def entropy(p):
-    entropy = - p * np.log2(p)
-    # Operator `nansum` will sum up the non-nan number
-    out = nansum(entropy.as_nd_ndarray())
-    return out
-
-entropy(np.array([0.1, 0.5, 0.1, 0.3]))
-```
 
 ```{.python .input}
-#@tab pytorch
 def entropy(p):
     entropy = - p * torch.log2(p)
     # Operator `nansum` will sum up the non-nan number
@@ -138,13 +98,6 @@ def entropy(p):
 entropy(torch.tensor([0.1, 0.5, 0.1, 0.3]))
 ```
 
-```{.python .input}
-#@tab tensorflow
-def entropy(p):
-    return nansum(- p * log2(p))
-
-entropy(tf.constant([0.1, 0.5, 0.1, 0.3]))
-```
 
 ### Interpretations
 
@@ -157,8 +110,6 @@ Next, why do we use a *negative* $\log$? Intuitively, more frequent events shoul
 Last, where does the *expectation* function come from? Consider a random variable $X$. We can interpret the self-information ($-\log(p)$) as the amount of *surprise* we have at seeing a particular outcome.  Indeed, as the probability approaches zero, the surprise becomes infinite.  Similarly, we can interpret the entropy as the average amount of surprise from observing $X$. For example, imagine that a slot machine system emits statistical independently symbols ${s_1, \ldots, s_k}$ with probabilities ${p_1, \ldots, p_k}$ respectively. Then the entropy of this system equals to the average self-information from observing each output, i.e.,
 
 $$H(S) = \sum_i {p_i \cdot I(s_i)} = - \sum_i {p_i \cdot \log p_i}.$$
-
-
 
 ### Properties of Entropy
 
@@ -201,19 +152,8 @@ $$
 
 Let's implement joint entropy from scratch.
 
-```{.python .input}
-#@tab mxnet
-def joint_entropy(p_xy):
-    joint_ent = -p_xy * np.log2(p_xy)
-    # Operator `nansum` will sum up the non-nan number
-    out = nansum(joint_ent.as_nd_ndarray())
-    return out
-
-joint_entropy(np.array([[0.1, 0.5], [0.1, 0.3]]))
-```
 
 ```{.python .input}
-#@tab pytorch
 def joint_entropy(p_xy):
     joint_ent = -p_xy * torch.log2(p_xy)
     # Operator `nansum` will sum up the non-nan number
@@ -223,16 +163,6 @@ def joint_entropy(p_xy):
 joint_entropy(torch.tensor([[0.1, 0.5], [0.1, 0.3]]))
 ```
 
-```{.python .input}
-#@tab tensorflow
-def joint_entropy(p_xy):
-    joint_ent = -p_xy * log2(p_xy)
-    # Operator `nansum` will sum up the non-nan number
-    out = nansum(joint_ent)
-    return out
-
-joint_entropy(tf.constant([[0.1, 0.5], [0.1, 0.3]]))
-```
 
 Notice that this is the same *code* as before, but now we interpret it differently as working on the joint distribution of the two random variables.
 
@@ -263,20 +193,8 @@ This has an intuitive interpretation: the information in $Y$ given $X$ ($H(Y \mi
 
 Now, let's implement conditional entropy :eqref:`eq_cond_ent_def` from scratch.
 
-```{.python .input}
-#@tab mxnet
-def conditional_entropy(p_xy, p_x):
-    p_y_given_x = p_xy/p_x
-    cond_ent = -p_xy * np.log2(p_y_given_x)
-    # Operator `nansum` will sum up the non-nan number
-    out = nansum(cond_ent.as_nd_ndarray())
-    return out
-
-conditional_entropy(np.array([[0.1, 0.5], [0.2, 0.3]]), np.array([0.2, 0.8]))
-```
 
 ```{.python .input}
-#@tab pytorch
 def conditional_entropy(p_xy, p_x):
     p_y_given_x = p_xy/p_x
     cond_ent = -p_xy * torch.log2(p_y_given_x)
@@ -288,18 +206,6 @@ conditional_entropy(torch.tensor([[0.1, 0.5], [0.2, 0.3]]),
                     torch.tensor([0.2, 0.8]))
 ```
 
-```{.python .input}
-#@tab tensorflow
-def conditional_entropy(p_xy, p_x):
-    p_y_given_x = p_xy/p_x
-    cond_ent = -p_xy * log2(p_y_given_x)
-    # Operator `nansum` will sum up the non-nan number
-    out = nansum(cond_ent)
-    return out
-
-conditional_entropy(tf.constant([[0.1, 0.5], [0.2, 0.3]]),
-                    tf.constant([0.2, 0.8]))
-```
 
 ### Mutual Information
 
@@ -331,21 +237,8 @@ In many ways we can think of the mutual information :eqref:`eq_mut_ent_def` as p
 
 Now, let's implement mutual information from scratch.
 
-```{.python .input}
-#@tab mxnet
-def mutual_information(p_xy, p_x, p_y):
-    p = p_xy / (p_x * p_y)
-    mutual = p_xy * np.log2(p)
-    # Operator `nansum` will sum up the non-nan number
-    out = nansum(mutual.as_nd_ndarray())
-    return out
-
-mutual_information(np.array([[0.1, 0.5], [0.1, 0.3]]),
-                   np.array([0.2, 0.8]), np.array([[0.75, 0.25]]))
-```
 
 ```{.python .input}
-#@tab pytorch
 def mutual_information(p_xy, p_x, p_y):
     p = p_xy / (p_x * p_y)
     mutual = p_xy * torch.log2(p)
@@ -357,18 +250,6 @@ mutual_information(torch.tensor([[0.1, 0.5], [0.1, 0.3]]),
                    torch.tensor([0.2, 0.8]), torch.tensor([[0.75, 0.25]]))
 ```
 
-```{.python .input}
-#@tab tensorflow
-def mutual_information(p_xy, p_x, p_y):
-    p = p_xy / (p_x * p_y)
-    mutual = p_xy * log2(p)
-    # Operator `nansum` will sum up the non-nan number
-    out = nansum(mutual)
-    return out
-
-mutual_information(tf.constant([[0.1, 0.5], [0.1, 0.3]]),
-                   tf.constant([0.2, 0.8]), tf.constant([[0.75, 0.25]]))
-```
 
 ### Properties of Mutual Information
 
@@ -413,29 +294,14 @@ As with the pointwise mutual information :eqref:`eq_pmi_def`, we can again provi
 
 Let's implement the KL divergence from Scratch.
 
-```{.python .input}
-#@tab mxnet
-def kl_divergence(p, q):
-    kl = p * np.log2(p / q)
-    out = nansum(kl.as_nd_ndarray())
-    return out.abs().asscalar()
-```
 
 ```{.python .input}
-#@tab pytorch
 def kl_divergence(p, q):
     kl = p * torch.log2(p / q)
     out = nansum(kl)
     return out.abs().item()
 ```
 
-```{.python .input}
-#@tab tensorflow
-def kl_divergence(p, q):
-    kl = p * log2(p / q)
-    out = nansum(kl)
-    return tf.abs(out).numpy()
-```
 
 ### KL Divergence Properties
 
@@ -458,22 +324,8 @@ Let's go through a toy example to see the non-symmetry explicitly.
 
 First, let's generate and sort three tensors of length $10,000$: an objective tensor $p$ which follows a normal distribution $N(0, 1)$, and two candidate tensors $q_1$ and $q_2$ which follow normal distributions $N(-1, 1)$ and $N(1, 1)$ respectively.
 
-```{.python .input}
-#@tab mxnet
-random.seed(1)
-
-nd_len = 10000
-p = np.random.normal(loc=0, scale=1, size=(nd_len, ))
-q1 = np.random.normal(loc=-1, scale=1, size=(nd_len, ))
-q2 = np.random.normal(loc=1, scale=1, size=(nd_len, ))
-
-p = np.array(sorted(p.asnumpy()))
-q1 = np.array(sorted(q1.asnumpy()))
-q2 = np.array(sorted(q2.asnumpy()))
-```
 
 ```{.python .input}
-#@tab pytorch
 torch.manual_seed(1)
 
 tensor_len = 10000
@@ -486,22 +338,10 @@ q1 = torch.sort(q1)[0]
 q2 = torch.sort(q2)[0]
 ```
 
-```{.python .input}
-#@tab tensorflow
-tensor_len = 10000
-p = tf.random.normal((tensor_len, ), 0, 1)
-q1 = tf.random.normal((tensor_len, ), -1, 1)
-q2 = tf.random.normal((tensor_len, ), 1, 1)
-
-p = tf.sort(p)
-q1 = tf.sort(q1)
-q2 = tf.sort(q2)
-```
 
 Since $q_1$ and $q_2$ are symmetric with respect to the y-axis (i.e., $x=0$), we expect a similar value of KL divergence between $D_{\textrm{KL}}(p\|q_1)$ and $D_{\textrm{KL}}(p\|q_2)$. As you can see below, there is only a less than 3% off between $D_{\textrm{KL}}(p\|q_1)$ and $D_{\textrm{KL}}(p\|q_2)$.
 
 ```{.python .input}
-#@tab all
 kl_pq1 = kl_divergence(p, q1)
 kl_pq2 = kl_divergence(p, q2)
 similar_percentage = abs(kl_pq1 - kl_pq2) / ((kl_pq1 + kl_pq2) / 2) * 100
@@ -512,7 +352,6 @@ kl_pq1, kl_pq2, similar_percentage
 In contrast, you may find that $D_{\textrm{KL}}(q_2 \|p)$ and $D_{\textrm{KL}}(p \| q_2)$ are off a lot, with around 40% off as shown below.
 
 ```{.python .input}
-#@tab all
 kl_q2p = kl_divergence(q2, p)
 differ_percentage = abs(kl_q2p - kl_pq2) / ((kl_q2p + kl_pq2) / 2) * 100
 
@@ -552,54 +391,24 @@ $$\textrm{CE} (P, Q) = H(P) + D_{\textrm{KL}}(P\|Q).$$
 
 We can implement the cross-entropy loss as below.
 
-```{.python .input}
-#@tab mxnet
-def cross_entropy(y_hat, y):
-    ce = -np.log(y_hat[range(len(y_hat)), y])
-    return ce.mean()
-```
 
 ```{.python .input}
-#@tab pytorch
 def cross_entropy(y_hat, y):
     ce = -torch.log(y_hat[range(len(y_hat)), y])
     return ce.mean()
 ```
 
-```{.python .input}
-#@tab tensorflow
-def cross_entropy(y_hat, y):
-    # `tf.gather_nd` is used to select specific indices of a tensor.
-    ce = -tf.math.log(tf.gather_nd(y_hat, indices = [[i, j] for i, j in zip(
-        range(len(y_hat)), y)]))
-    return tf.reduce_mean(ce).numpy()
-```
 
 Now define two tensors for the labels and predictions, and calculate the cross-entropy loss of them.
 
-```{.python .input}
-#@tab mxnet
-labels = np.array([0, 2])
-preds = np.array([[0.3, 0.6, 0.1], [0.2, 0.3, 0.5]])
-
-cross_entropy(preds, labels)
-```
 
 ```{.python .input}
-#@tab pytorch
 labels = torch.tensor([0, 2])
 preds = torch.tensor([[0.3, 0.6, 0.1], [0.2, 0.3, 0.5]])
 
 cross_entropy(preds, labels)
 ```
 
-```{.python .input}
-#@tab tensorflow
-labels = tf.constant([0, 2])
-preds = tf.constant([[0.3, 0.6, 0.1], [0.2, 0.3, 0.5]])
-
-cross_entropy(preds, labels)
-```
 
 ### Properties
 
@@ -655,15 +464,8 @@ Since in maximum likelihood estimation, we maximizing the objective function $l(
 
 To test the above proof, let's apply the built-in measure `NegativeLogLikelihood`. Using the same `labels` and `preds` as in the earlier example, we will get the same numerical loss as the previous example up to the 5 decimal place.
 
-```{.python .input}
-#@tab mxnet
-nll_loss = NegativeLogLikelihood()
-nll_loss.update(labels.as_nd_ndarray(), preds.as_nd_ndarray())
-nll_loss.get()
-```
 
 ```{.python .input}
-#@tab pytorch
 # Implementation of cross-entropy loss in PyTorch combines `nn.LogSoftmax()`
 # and `nn.NLLLoss()`
 nll_loss = NLLLoss()
@@ -671,21 +473,6 @@ loss = nll_loss(torch.log(preds), labels)
 loss
 ```
 
-```{.python .input}
-#@tab tensorflow
-def nll_loss(y_hat, y):
-    # Convert labels to one-hot vectors.
-    y = tf.keras.utils.to_categorical(y, num_classes= y_hat.shape[1])
-    # We will not calculate negative log-likelihood from the definition.
-    # Rather, we will follow a circular argument. Because NLL is same as
-    # `cross_entropy`, if we calculate cross_entropy that would give us NLL
-    cross_entropy = tf.keras.losses.CategoricalCrossentropy(
-        from_logits = True, reduction = tf.keras.losses.Reduction.NONE)
-    return tf.reduce_mean(cross_entropy(y, y_hat)).numpy()
-
-loss = nll_loss(tf.math.log(preds), labels)
-loss
-```
 
 ## Summary
 
@@ -706,14 +493,5 @@ loss
 1. Explain intuitively why $I(X, Y) = H(X) - H(X \mid Y)$.  Then, show this is true by expressing both sides as an expectation with respect to the joint distribution.
 1. What is the KL Divergence between the two Gaussian distributions $\mathcal{N}(\mu_1, \sigma_1^2)$ and $\mathcal{N}(\mu_2, \sigma_2^2)$?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/420)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/1104)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1105)
-:end_tab:

@@ -1,9 +1,3 @@
-```{.python .input}
-%load_ext d2lbook.tab
-tab.interact_select(["pytorch"])
-#required_libs("setuptools==66", "wheel==0.38.4", "gym==0.21.0")
-```
-
 # Q-Learning
 :label:`sec_qlearning`
 
@@ -74,9 +68,8 @@ This ability to not only collect new data but also collect the right kind of dat
 We now show how to implement Q-Learning on FrozenLake from [Open AI Gym](https://gym.openai.com). Note this is the same setup as we consider in :ref:`sec_valueiter` experiment.
 
 ```{.python .input}
-%%tab all
-
 %matplotlib inline
+import gym  # Provides the FrozenLake environment used by d2l.make_env
 import numpy as np
 import random
 from d2l import torch as d2l
@@ -98,22 +91,17 @@ In the FrozenLake environment, the robot moves on a $4 \times 4$ grid (these are
 We first implement $\epsilon$-greedy method as follows:
 
 ```{.python .input}
-%%tab all
-
 def e_greedy(env, Q, s, epsilon):
     if random.random() < epsilon:
         return env.action_space.sample()
 
     else:
         return np.argmax(Q[s,:])
-
 ```
 
 We are now ready to implement Q-learning:
 
 ```{.python .input}
-%%tab all
-
 def q_learning(env_info, gamma, num_iters, alpha, epsilon):
     env_desc = env_info['desc']  # 2D array specifying what each grid item means
     env = env_info['env']  # 2D array specifying what each grid item means
@@ -145,7 +133,6 @@ def q_learning(env_info, gamma, num_iters, alpha, epsilon):
     d2l.show_Q_function_progress(env_desc, V[:-1], pi[:-1])
 
 q_learning(env_info=env_info, gamma=gamma, num_iters=num_iters, alpha=alpha, epsilon=epsilon)
-
 ```
 
 This result shows that Q-learning can find the optimal solution for this problem roughly after 250 iterations. However, when we compare this result with the Value Iteration algorithm's result (see :ref:`subsec_valueitercode`), we can see that the Value Iteration algorithm needs way fewer iterations to find the optimal solution for this problem. This happens because the Value Iteration algorithm has access to the full MDP whereas Q-learning does not.
@@ -160,6 +147,4 @@ Q-learning is one of the most fundamental reinforcement-learning algorithms. It 
 1. Run the Q-learning algorithm again with $\gamma$ (i.e. "gamma" in the above code) when it equals to $0$, $0.5$, and $1$ and analyze its results.
 1. Run the Q-learning algorithm again with $\epsilon$ (i.e. "epsilon" in the above code) when it equals to $0$, $0.5$, and $1$ and analyze its results.
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/12103)
-:end_tab:

@@ -8,30 +8,14 @@ in :numref:`sec_gd`.
 In this section, we go on to discuss
 *stochastic gradient descent* in greater detail.
 
-```{.python .input}
-#@tab mxnet
-%matplotlib inline
-from d2l import mxnet as d2l
-import math
-from mxnet import np, npx
-npx.set_np()
-```
 
 ```{.python .input}
-#@tab pytorch
 %matplotlib inline
 from d2l import torch as d2l
 import math
 import torch
 ```
 
-```{.python .input}
-#@tab tensorflow
-%matplotlib inline
-from d2l import tensorflow as d2l
-import math
-import tensorflow as tf
-```
 
 ## Stochastic Gradient Updates
 
@@ -63,7 +47,6 @@ This means that, on average, the stochastic gradient is a good estimate of the g
 Now, we will compare it with gradient descent by adding random noise with a mean of 0 and a variance of 1 to the gradient to simulate a stochastic gradient descent.
 
 ```{.python .input}
-#@tab all
 def f(x1, x2):  # Objective function
     return x1 ** 2 + 2 * x2 ** 2
 
@@ -71,19 +54,8 @@ def f_grad(x1, x2):  # Gradient of the objective function
     return 2 * x1, 4 * x2
 ```
 
-```{.python .input}
-#@tab mxnet
-def sgd(x1, x2, s1, s2, f_grad):
-    g1, g2 = f_grad(x1, x2)
-    # Simulate noisy gradient
-    g1 += d2l.normal(0.0, 1, (1,))
-    g2 += d2l.normal(0.0, 1, (1,))
-    eta_t = eta * lr()
-    return (x1 - eta_t * g1, x2 - eta_t * g2, 0, 0)
-```
 
 ```{.python .input}
-#@tab pytorch
 def sgd(x1, x2, s1, s2, f_grad):
     g1, g2 = f_grad(x1, x2)
     # Simulate noisy gradient
@@ -93,19 +65,8 @@ def sgd(x1, x2, s1, s2, f_grad):
     return (x1 - eta_t * g1, x2 - eta_t * g2, 0, 0)
 ```
 
-```{.python .input}
-#@tab tensorflow
-def sgd(x1, x2, s1, s2, f_grad):
-    g1, g2 = f_grad(x1, x2)
-    # Simulate noisy gradient
-    g1 += d2l.normal([1], 0.0, 1)
-    g2 += d2l.normal([1], 0.0, 1)
-    eta_t = eta * lr()
-    return (x1 - eta_t * g1, x2 - eta_t * g2, 0, 0)
-```
 
 ```{.python .input}
-#@tab all
 def constant_lr():
     return 1
 
@@ -135,7 +96,6 @@ In the first *piecewise constant* scenario we decrease the learning rate, e.g., 
 Let's see what the exponential decay looks like in practice.
 
 ```{.python .input}
-#@tab all
 def exponential_lr():
     # Global variable that is defined outside this function and updated inside
     global t
@@ -150,7 +110,6 @@ d2l.show_trace_2d(f, d2l.train_2d(sgd, steps=1000, f_grad=f_grad))
 As expected, the variance in the parameters is significantly reduced. However, this comes at the expense of failing to converge to the optimal solution $\mathbf{x} = (0, 0)$. Even after 1000 iteration steps are we are still very far away from the optimal solution. Indeed, the algorithm fails to converge at all. On the other hand, if we use a polynomial decay where the learning rate decays with the inverse square root of the number of steps, convergence gets better after only 50 steps.
 
 ```{.python .input}
-#@tab all
 def polynomial_lr():
     # Global variable that is defined outside this function and updated inside
     global t
@@ -163,8 +122,6 @@ d2l.show_trace_2d(f, d2l.train_2d(sgd, steps=50, f_grad=f_grad))
 ```
 
 There exist many more choices for how to set the learning rate. For instance, we could start with a small rate, then rapidly ramp up and then decrease it again, albeit more slowly. We could even alternate between smaller and larger learning rates. There exists a large variety of such schedules. For now let's focus on learning rate schedules for which a comprehensive theoretical analysis is possible, i.e., on learning rates in a convex setting. For general nonconvex problems it is very difficult to obtain meaningful convergence guarantees, since in general minimizing nonlinear nonconvex problems is NP hard. For a survey see e.g., the excellent [lecture notes](https://www.stat.cmu.edu/%7Eryantibs/convexopt-F15/lectures/26-nonconvex.pdf) of Tibshirani 2015.
-
-
 
 ## Convergence Analysis for Convex Objectives
 
@@ -248,10 +205,6 @@ where $r^2 \stackrel{\textrm{def}}{=} \|\mathbf{x}_1 - \mathbf{x}^*\|^2$ is a bo
 the norm of stochastic gradient is bounded ($L$) and how far away from optimality the initial parameter value is ($r$). Note that the bound is in terms of $\bar{\mathbf{x}}$ rather than $\mathbf{x}_T$. This is the case since $\bar{\mathbf{x}}$ is a smoothed version of the optimization path.
 Whenever $r, L$, and $T$ are known we can pick the learning rate $\eta = r/(L \sqrt{T})$. This yields as upper bound $rL/\sqrt{T}$. That is, we converge with rate $\mathcal{O}(1/\sqrt{T})$ to the optimal solution.
 
-
-
-
-
 ## Stochastic Gradients and Finite Samples
 
 So far we have played a bit fast and loose when it comes to talking about stochastic gradient descent. We posited that we draw instances $x_i$, typically with labels $y_i$ from some distribution $p(x, y)$ and that we use this to update the model parameters in some manner. In particular, for a finite sample size we simply argued that the discrete distribution $p(x, y) = \frac{1}{n} \sum_{i=1}^n \delta_{x_i}(x) \delta_{y_i}(y)$
@@ -277,9 +230,6 @@ Sampling with replacement leads to an increased variance and decreased data effi
 * When there are more examples in the training dataset, it costs more to compute each iteration for gradient descent, so stochastic gradient descent is preferred in these cases.
 * Optimality guarantees for stochastic gradient descent are in general not available in nonconvex cases since the number of local minima that require checking might well be exponential.
 
-
-
-
 ## Exercises
 
 1. Experiment with different learning rate schedules for stochastic gradient descent and with different numbers of iterations. In particular, plot the distance from the optimal solution $(0, 0)$ as a function of the number of iterations.
@@ -288,14 +238,5 @@ Sampling with replacement leads to an increased variance and decreased data effi
 1. How would you change the stochastic gradient descent solver if some gradient (or rather some coordinate associated with it) was consistently larger than all the other gradients?
 1. Assume that $f(x) = x^2 (1 + \sin x)$. How many local minima does $f$ have? Can you change $f$ in such a way that to minimize it one needs to evaluate all the local minima?
 
-:begin_tab:`mxnet`
-[Discussions](https://discuss.d2l.ai/t/352)
-:end_tab:
 
-:begin_tab:`pytorch`
 [Discussions](https://discuss.d2l.ai/t/497)
-:end_tab:
-
-:begin_tab:`tensorflow`
-[Discussions](https://discuss.d2l.ai/t/1067)
-:end_tab:
